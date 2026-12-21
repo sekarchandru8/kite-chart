@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -14,7 +15,6 @@ import time
 from datetime import date, datetime
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
-import orjson    # Rust JSON library: every JSON encode/decode in the app
 from . import store
 from .store import APP_ROOT, DATA_DIR, IST, _port, _web_file
 from .kite import log, service
@@ -85,14 +85,14 @@ class _FloorplanFacts:
         self.cfg_err, self.cfg_sections = "", 0
         try:
             with open(store.CONFIG_PATH, "rb") as f:
-                raw = orjson.loads(f.read())
+                raw = json.loads(f.read())
             if isinstance(raw, dict):
                 self.cfg_sections = len(raw)
             else:
                 self.cfg_err = "config.json is not a JSON object"
         except FileNotFoundError:
             self.cfg_err = "data/config.json missing (created on first run)"
-        except (OSError, orjson.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             self.cfg_err = f"config.json is not valid JSON: {e}"
         self.status = service.status()
         self.ticks = ticker_hub.health()
@@ -112,7 +112,7 @@ class _FloorplanFacts:
         self.js_tags = re.findall(r'<script src="(/static/js/[^"?]+)', INDEX_HTML)
         # Python libraries
         self.libs: dict[str, tuple[str, str]] = {}
-        for key in ("flask", "kiteconnect", "requests", "orjson"):
+        for key in ("flask", "kiteconnect", "requests", "twisted"):
             try:
                 self.libs[key] = (FP_OK, f"{key} {metadata.version(key)} loaded")
             except metadata.PackageNotFoundError:
@@ -423,7 +423,7 @@ FP_NODES = {
     "venv": (50, 380, 300, 44, ".venv/bin/python", "private Python", _fp_venv),
     **{f"lib_{k}": (50 + (i % 2) * 155, 450 + (i // 2) * 62, 145, 48, label, "python lib", _fp_lib(k))
        for i, (k, label) in enumerate([("flask", "flask"), ("kiteconnect", "kiteconnect"),
-                                       ("requests", "requests"), ("orjson", "orjson"),
+                                       ("requests", "requests"), ("twisted", "twisted (live ticks)"),
                                        ("pywebview", "pywebview"), ("gtk", "GTK + WebKit2")])},
     "config": (50, 740, 300, 58, "config.json", "settings · keys · charts", _fp_config),
     "session": (50, 830, 300, 58, "Kite login session", "access token (8 h)", _fp_session),

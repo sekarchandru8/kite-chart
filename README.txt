@@ -79,7 +79,9 @@ How Python and Rust split the work
       brokerage.rs    "Zerodha Brokerage" window: charges + net P&L
       ticks.rs        KiteTicker binary tick frames
       procmem.rs      top-bar RAM meter
-  + orjson (a Rust JSON library) for every JSON reply and config.json.
+  JSON elsewhere uses Python's own json module. (orjson was dropped in
+  December 2026: it has unfixed memory-safety bugs, CVE-2026-111186 and
+  others, and the speed it gave is under 0.01% of one core here.)
 
 Folders and files
   Kite Chart.desktop      double-click launcher (calls launcher/KiteChart.sh)
@@ -231,5 +233,22 @@ Run the JavaScript tests:  node --test app/tests/js/*.test.js
   chart can't show). They also run as part of the
   Python tests; skipped there if Node.js isn't installed
   (sudo apt install nodejs).
+
+Check against the real Zerodha:  .venv/bin/python app/tests/live_check.py
+  Log in in the app first. Read-only (no orders, nothing saved): instruments,
+  quotes, circuit limits, leverage, the market sweep, candles, today's
+  trades + charges, and 15 s of the live-tick websocket. Best during market
+  hours. Run it after upgrading kiteconnect or changing how the app talks to
+  Zerodha.
+
+Check the libraries for known security problems (every month or two):
+  python3 -m venv /tmp/audit && /tmp/audit/bin/pip install -q pip-audit
+  /tmp/audit/bin/pip-audit -r app/requirements.txt --no-deps --disable-pip
+  Last run 2026-12-22: only autobahn 19.11.2 is flagged. kiteconnect pins that
+  exact version, and both advisories (PYSEC-2020-25, CVE-2026-77528) are in
+  autobahn's websocket *server*; the app only uses its client, to Zerodha.
+  Rust crates: osv.dev lists pyo3 0.25 (GHSA-36hh-v3qg-5jq4, -chgr-c6px-7xpp:
+  list/tuple .nth() and new_closure, neither used here; fixed in 0.29, a
+  larger upgrade) and chrono as unmaintained (no vulnerability).
 
 Uses port 5000 like kitechartv7, so run one of the two at a time.

@@ -16,12 +16,11 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 from flask import Flask, Response, jsonify, redirect, request, stream_with_context
+from flask.json.provider import DefaultJSONProvider
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
-import orjson    # Rust JSON library: every JSON encode/decode in the app
-from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
-from .store import CHART_KEYS, INTERVAL_PLAN, IST, PAGES, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
+from .store import CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
 from .kite import KiteError, SessionExpired, log, service, warn_throttled
 from .ticker import ticker_hub
 
@@ -58,27 +57,25 @@ with open(os.path.join(WEB_DIR, "static", "vendor", CHART_LIB), "rb") as _f:
 # =============================================================================
 # Flask backend
 # =============================================================================
-class OrjsonProvider(DefaultJSONProvider):
-    """Flask JSON through orjson (Rust). Datetimes etc. still use Flask's
-    own conversions so replies keep their old format."""
+# static_folder=None: every file is served by the routes below (from memory, no-store).
+class JSONProvider(DefaultJSONProvider):
+    """Flask's JSON (Python's json module), compact, in the order replies were
+    built, with NaN / Infinity sent as null: bare NaN isn't JSON, and the
+    page's parser would reject the whole reply over one bad number."""
 
-    _OPTS = orjson.OPT_NON_STR_KEYS | orjson.OPT_PASSTHROUGH_DATETIME
+    sort_keys = False
+    compact = True
 
     def dumps(self, obj, **kwargs):
-        return orjson.dumps(obj, default=DefaultJSONProvider.default, option=self._OPTS).decode()
-
-    def loads(self, s, **kwargs):
-        return orjson.loads(s)
-
-    def response(self, *args, **kwargs):
-        obj = self._prepare_response_obj(args, kwargs)
-        data = orjson.dumps(obj, default=DefaultJSONProvider.default, option=self._OPTS)
-        return self._app.response_class(data, mimetype=self.mimetype)
+        kwargs["allow_nan"] = False
+        try:
+            return super().dumps(obj, **kwargs)
+        except ValueError:
+            return super().dumps(finite(obj), **kwargs)
 
 
-# static_folder=None: every file is served by the routes below (from memory, no-store).
 app = Flask(__name__, static_folder=None)
-app.json = OrjsonProvider(app)
+app.json = JSONProvider(app)
 
 
 # ---- request guard: only this app's own pages may drive the backend --------
@@ -581,11 +578,11 @@ def api_candles():
         return jsonify({"error": str(e)}), 400
     # The candle array is already JSON (built in Rust): splice it in rather
     # than turning it into Python objects and serialising them again.
-    head = orjson.dumps({
+    head = app.json.dumps({
         "symbol": symbol, "interval": interval,
         "instrument_token": token, "last_close": data.last_close,
         "circuits": circuits, "fetched_at": fetched_at,
-    })
+    }).encode()
     body = b"".join((head[:-1], b',"candles":', data.json.encode(), b"}"))
     return app.response_class(body, mimetype="application/json")
 

@@ -4,13 +4,13 @@ the login secrets in the system keyring."""
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 import sys
 import threading
 from datetime import timedelta, timezone
 
-import orjson    # Rust JSON library: every JSON encode/decode in the app
 
 
 # =============================================================================
@@ -127,9 +127,29 @@ DEFAULTS = {
     "watchlist": [],
     "watchlist_chart": _default_chart(),
 }
-_DEFAULTS_JSON = orjson.dumps(DEFAULTS)   # load() deep-copies DEFAULTS from this
+_DEFAULTS_JSON = json.dumps(DEFAULTS)   # load() deep-copies DEFAULTS from this
 PAGES = (1, 2, 3, 4, 5, 6)
 CHART_KEYS = ("charts", "manual_charts", "active_up_charts", "active_down_charts", "losers_charts")
+
+
+def finite(o):
+    """o with NaN / Infinity floats made None. They aren't JSON: Python's json
+    would write them as bare NaN and the page's parser rejects the whole reply."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [finite(v) for v in o]
+    return o
+
+
+def json_bytes(obj) -> bytes:
+    """Compact JSON, NaN / Infinity as null. The check runs only when needed."""
+    try:
+        return json.dumps(obj, separators=(",", ":"), allow_nan=False).encode()
+    except ValueError:
+        return json.dumps(finite(obj), separators=(",", ":"), allow_nan=False).encode()
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -148,15 +168,12 @@ def _read() -> dict:
     try:
         with open(CONFIG_PATH, "rb") as f:
             raw = f.read()
-        try:
-            data = orjson.loads(raw)
-        except orjson.JSONDecodeError:
-            data = json.loads(raw)       # NaN/Infinity etc. that only Python's json accepts
+        data = json.loads(raw)
     except (ValueError, OSError):
         data = {}
     if not isinstance(data, dict):
         data = {}
-    merged = _deep_merge(orjson.loads(_DEFAULTS_JSON), data)   # fresh copy: never alias DEFAULTS
+    merged = _deep_merge(json.loads(_DEFAULTS_JSON), data)   # fresh copy: never alias DEFAULTS
     merged.pop("locked_charts", None)   # leftover from the old "locked" page 3
     merged["kite"].pop("access_token_date", None)   # old, unused: validity uses access_token_time
     if merged.get("active_page") not in PAGES:
@@ -347,7 +364,7 @@ def _write_file(data: dict) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(fd, 0o600)            # an old leftover .tmp may have looser bits
     with os.fdopen(fd, "wb") as f:
-        f.write(orjson.dumps(data, option=orjson.OPT_INDENT_2 | orjson.OPT_NON_STR_KEYS))
+        f.write(json.dumps(finite(data), indent=2, ensure_ascii=False).encode())
     os.replace(tmp, CONFIG_PATH)
 
 

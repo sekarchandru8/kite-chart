@@ -15,7 +15,6 @@ requests==2.34.2      # HTTP client for the Zerodha login (newer than Debian's)
 urllib3==2.8.1        # requests' HTTP layer (newer than Debian's)
 certifi==2026.11.20   # needed by requests; the app itself checks HTTPS with the system's certificates
 pywebview==6.2.1      # native desktop window (GTK + WebKit2GTK on Linux)
-orjson==3.13.0        # Rust JSON library: all JSON encode/decode in the app
 keyring==25.7.0       # system keyring (KWallet / GNOME Keyring) for the login secrets
 maturin==1.16.0       # builds the Rust core ./kitecore (PyO3) into the venv
 

@@ -11,8 +11,7 @@ from kiteconnect import KiteTicker
 from twisted.internet import reactor
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
-import orjson    # Rust JSON library: every JSON encode/decode in the app
-from .store import load
+from .store import json_bytes, load
 from .kite import KiteError, KiteService, service, warn_throttled
 from .tls import tick_tls
 
@@ -68,7 +67,7 @@ def _start_reactor(threaded: bool) -> None:
 
 def _sse_ticks(ticks: list[dict]) -> bytes:
     """One Server-Sent Events message carrying a batch of live ticks."""
-    return b"data: " + orjson.dumps({"ticks": ticks}) + b"\n\n"
+    return b"data: " + json_bytes({"ticks": ticks}) + b"\n\n"
 
 
 class TickerHub:

@@ -166,7 +166,7 @@ class ConfigStoreTests(AppTestCase):
                 self.assertEqual(len(cfg["charts"]), 4)
 
     def test_python_only_json_is_still_read(self):
-        # orjson rejects NaN; the json fallback accepts it, as the old app did
+        # NaN isn't strict JSON, but Python's json reads it, as the app always has
         self.write_raw('{"nse": {"min_price": NaN}}')
         self.assertTrue(math.isnan(store.load()["nse"]["min_price"]))
 
@@ -769,6 +769,16 @@ class BadInputTests(AppTestCase):
         finally:
             web.ticker_hub.set_symbols = orig
         self.assertEqual(seen, [([], "main"), (["SBIN", "TCS"], "main")])
+
+    def test_nan_goes_out_as_null_so_the_reply_still_parses(self):
+        import json
+        nan = float("nan")
+        kite.service.status = lambda: {"logged_in": False, "x": [1.5, nan, float("inf")], "y": {"z": nan}}
+        r = self.client.get("/api/status", headers=HOST)
+        body = json.loads(r.data, parse_constant=lambda c: self.fail(f"{c} in a reply"))
+        self.assertEqual((body["x"], body["y"]), ([1.5, None, None], {"z": None}))
+        sse = ticker._sse_ticks([{"s": "SBIN", "l": nan}])
+        self.assertEqual(json.loads(sse[len(b"data: "):]), {"ticks": [{"s": "SBIN", "l": None}]})
 
     def test_unexpected_errors_are_logged_and_answered_as_json(self):
         def broken():

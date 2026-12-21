@@ -4,6 +4,7 @@ downloads parsed in Rust)."""
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import threading
@@ -14,7 +15,6 @@ from urllib.parse import urljoin
 from kiteconnect import KiteConnect
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
-import orjson    # Rust JSON library: every JSON encode/decode in the app
 from kiteconnect import exceptions as kite_ex
 
 
@@ -101,8 +101,8 @@ class FastKiteConnect(KiteConnect):
         if "json" not in r.headers.get("content-type", ""):
             raise kite_ex.DataException(f"Unexpected reply ({r.status_code}): {r.content[:200]!r}")
         try:
-            data = orjson.loads(r.content)
-        except orjson.JSONDecodeError:
+            data = json.loads(r.content)
+        except ValueError:
             raise kite_ex.DataException(f"Couldn't parse the JSON response received from the server: {r.content[:200]!r}")
         if data.get("status") == "error" or data.get("error_type"):
             if self.session_expiry_hook and r.status_code == 403 and data.get("error_type") == "TokenException":
@@ -122,7 +122,7 @@ class FastKiteConnect(KiteConnect):
             return kitecore.kite_candles(r.content, rule)
         except ValueError:
             pass
-        data = orjson.loads(r.content)   # odd payload: kiteconnect's parser decides
+        data = json.loads(r.content)   # odd payload: kiteconnect's parser decides
         if data.get("status") == "error" or data.get("error_type"):
             self._raise_for(r)
         return kitecore.candles_series_obj(self._format_historical(data["data"]), rule)
