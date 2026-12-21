@@ -88,7 +88,13 @@ Folders and files
     kitedesktop.py        starts the app (the launcher runs this)
     kitechart/            the Python side, one file per job:
       store.py              data/config.json: settings + Kite login, owner-only
-      kite.py               Kite Connect: login, quotes, candles, market lists
+      kite.py               KiteService, put together from the kite_*.py parts:
+      kite_client.py          the app log, error types, FastKiteConnect
+      kite_auth.py            login (User ID + password + 2FA), the 8 h session
+      kite_quotes.py          instruments, symbol search, quotes, circuits, MIS
+                              leverage (one gate: Kite's 1 quote call a second)
+      kite_market.py          Kite's own lists: top gainers / losers / most active
+      kite_candles.py         historical candles for the charts
       ticker.py             live ticks (KiteTicker websocket -> the page)
       web.py                Flask: request guard, page files, every /api route
       floorplan.py          the Floorplan tab
@@ -104,7 +110,11 @@ Folders and files
                           kitechart/web.py):
       core.js               page state, helpers, market clock, connection bar
       indicators.js         indicator math (SMA, VWAP, volume profile, FVG, OB)
-      chart-panel.js        ChartPanel: one chart with its toolbar and overlays
+      chart-panel.js        ChartPanel: one chart, its toolbar and controls;
+                            the rest of its methods are in the next three:
+      chart-panel-load.js     loading candles, the view (live edge / frozen)
+      chart-panel-live.js     live ticks, the live refresh, frozen-price check
+      chart-panel-draw.js     indicators, labels, legend, overlay drawing
       session.js            saving settings, login, 8 h session countdown
       sync.js               polling, the lists, live ticks
       toolbar.js            filters, leverage filter, amount -> qty, API keys

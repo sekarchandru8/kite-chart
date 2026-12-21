@@ -1,0 +1,138 @@
+"""Shared pieces of the Kite service: the app log (+ warn_throttled), the error
+types, small helpers, and FastKiteConnect (Kite's client with the two bulky
+downloads parsed in Rust)."""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+import time
+from datetime import datetime
+from urllib.parse import urljoin
+
+from kiteconnect import KiteConnect
+
+import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
+import orjson    # Rust JSON library: every JSON encode/decode in the app
+from kiteconnect import exceptions as kite_ex
+
+
+# App log (stderr -> data/kitechart.log via launcher/KiteChart.sh). werkzeug's request log
+# only shows "400"; the reason Kite gave goes here.
+log = logging.getLogger("kitechart")
+if not log.handlers:
+    _h = logging.StreamHandler(sys.stderr)
+    _h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+_warn_seen: dict[str, float] = {}
+_warn_lock = threading.Lock()
+
+
+def warn_throttled(key: str, msg: str, every: float = 60.0) -> None:
+    """Log a warning, but the same `key` at most once per `every` seconds —
+    a failing refresh loop would otherwise write thousands of identical lines."""
+    now = time.monotonic()
+    with _warn_lock:
+        if now - _warn_seen.get(key, -every) < every:
+            return
+        _warn_seen[key] = now
+    log.warning(msg)
+
+
+class KiteError(Exception):
+    pass
+
+
+class SessionExpired(KiteError):
+    """Kite rejected (or we already dropped) the access token: the browser
+    must stop refreshing and ask for a fresh login."""
+
+
+def _nse_key(symbol: str) -> str:
+    """Kite's instrument key for an NSE ticker: "SBIN" -> "NSE:SBIN"."""
+    return symbol if symbol.startswith("NSE:") else f"NSE:{symbol}"
+
+
+def _split_fresh(cache: dict, symbols: list[str], max_age: float, now: float) -> tuple[dict, list]:
+    """From a {symbol: (fetched_at, value)} cache: the values still younger than
+    `max_age`, and the symbols that need fetching again."""
+    out, stale = {}, []
+    for s in symbols:
+        hit = cache.get(s)
+        if hit and now - hit[0] < max_age:
+            out[s] = hit[1]
+        else:
+            stale.append(s)
+    return out, stale
+
+
+def _looks_like_bad_token(e: Exception) -> bool:
+    """A 403 that is really a dead session but didn't arrive as TokenException."""
+    if getattr(e, "code", None) != 403:
+        return False
+    m = str(e).lower()
+    return "access_token" in m or "api_key" in m or "session" in m or "token" in m
+
+
+class FastKiteConnect(KiteConnect):
+    """KiteConnect whose two bulky downloads skip kiteconnect's Python parsing:
+    the raw HTTP body goes straight to Rust. Same URL, headers and error
+    handling (kiteconnect exceptions) as KiteConnect._request; any reply Rust
+    doesn't recognise is handed back to kiteconnect's own parser."""
+
+    def _get_raw(self, route: str, url_args: dict, params: dict | None = None):
+        url = urljoin(self.root, self._routes[route].format(**url_args))
+        headers = {"X-Kite-Version": self.kite_header_version, "User-Agent": self._user_agent()}
+        if self.api_key and self.access_token:
+            headers["Authorization"] = f"token {self.api_key}:{self.access_token}"
+        r = self.reqsession.request("GET", url, params=params, headers=headers,
+                                    verify=not self.disable_ssl, allow_redirects=True,
+                                    timeout=self.timeout, proxies=self.proxies)
+        if r.status_code != 200:
+            self._raise_for(r)
+        return r
+
+    def _raise_for(self, r):
+        """kiteconnect's error handling for a reply Rust couldn't use."""
+        if "json" not in r.headers.get("content-type", ""):
+            raise kite_ex.DataException(f"Unexpected reply ({r.status_code}): {r.content[:200]!r}")
+        try:
+            data = orjson.loads(r.content)
+        except orjson.JSONDecodeError:
+            raise kite_ex.DataException(f"Couldn't parse the JSON response received from the server: {r.content[:200]!r}")
+        if data.get("status") == "error" or data.get("error_type"):
+            if self.session_expiry_hook and r.status_code == 403 and data.get("error_type") == "TokenException":
+                self.session_expiry_hook()
+            exp = getattr(kite_ex, data.get("error_type") or "", kite_ex.GeneralException)
+            raise exp(data.get("message", "Kite error"), code=r.status_code)
+        raise kite_ex.DataException(f"Unexpected reply ({r.status_code})")
+
+    def historical_series(self, token: int, from_dt: datetime, to_dt: datetime,
+                          interval: str, rule: str | None) -> "kitecore.CandleSeries":
+        """historical_data() + candle conversion (+ week/month resample) in Rust."""
+        fmt = "%Y-%m-%d %H:%M:%S"
+        r = self._get_raw("market.historical", {"instrument_token": token, "interval": interval},
+                          {"from": from_dt.strftime(fmt), "to": to_dt.strftime(fmt),
+                           "interval": interval, "continuous": 0, "oi": 0})
+        try:
+            return kitecore.kite_candles(r.content, rule)
+        except ValueError:
+            pass
+        data = orjson.loads(r.content)   # odd payload: kiteconnect's parser decides
+        if data.get("status") == "error" or data.get("error_type"):
+            self._raise_for(r)
+        return kitecore.candles_series_obj(self._format_historical(data["data"]), rule)
+
+    def instruments_index(self, exchange: str = "NSE"):
+        """instruments(exchange) -> ({"NSE:SYM": token}, SymbolIndex), CSV parsed in Rust."""
+        r = self._get_raw("market.instruments", {"exchange": exchange})
+        if "csv" not in r.headers.get("content-type", ""):
+            self._raise_for(r)
+        try:
+            return kitecore.instruments_from_csv(r.content)
+        except ValueError:
+            return kitecore.build_instruments(self._parse_instruments(r.content))

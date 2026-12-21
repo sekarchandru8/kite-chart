@@ -15,8 +15,12 @@ NFO instruments). There is no NSE website access and no hidden browser window.
 
 The Python side lives in the kitechart/ package (this file only starts it):
   * kitechart/store.py      JSON config store (data/config.json)
-  * kitechart/kite.py       Kite Connect auth + candles, Kite's own market lists
-                            (KiteService.market / lists, ranked in Rust)
+  * kitechart/kite.py       KiteService (`service`), built from these parts:
+      kite_client.py          app log, errors, FastKiteConnect
+      kite_auth.py            login (User ID + password + 2FA), 8 h session
+      kite_quotes.py          instruments, search, quotes, circuits, leverage
+      kite_market.py          Kite's own market lists (ranked in Rust)
+      kite_candles.py         historical candles (paced, cached in Rust)
   * kitechart/ticker.py     KiteTicker websocket -> browser (Server-Sent Events)
   * kitechart/web.py        Flask backend + routes, serving the HTML/CSS/JS
                             frontend (app/templates/, app/static/)

@@ -109,6 +109,7 @@ class _FloorplanFacts:
         v = re.search(rb"Lightweight Charts\S* v([\d.]+)", CHART_LIB_BYTES[:400])
         self.chartlib_version = v.group(1).decode() if v else "?"
         self.chart_calls = "LightweightCharts.createChart" in APP_JS
+        self.js_tags = re.findall(r'<script src="(/static/js/[^"?]+)', INDEX_HTML)
         # Python libraries
         self.libs: dict[str, tuple[str, str]] = {}
         for key in ("flask", "kiteconnect", "requests", "orjson"):
@@ -257,7 +258,22 @@ _FP_ROUTE_USERS = {"/callback": "Zerodha redirects here after login",
                    "/x/floorplan": "loaded by the Floorplan tab",
                    "/x/brk": "the Zerodha Brokerage window",
                    "/static/style.css": "the page's stylesheet",
-                   **{f"/static/js/{n}": "part of the page's script" for n in JS_FILES}}
+                   f"/static/vendor/{CHART_LIB}": "the chart library (local copy), loaded by the page"}
+
+# The page's script files share one box on the plan (there are a dozen).
+FP_JS_CHIP = "/static/js/"
+
+
+def _fp_scripts(F):
+    want = [f"{FP_JS_CHIP}{n}" for n in JS_FILES]
+    unserved = [p for p in want if p not in F.routes]
+    if unserved:
+        return FP_FAIL, f"script files not served: {', '.join(unserved)}"
+    if F.js_tags != want:
+        unloaded = [p for p in want if p not in F.js_tags]
+        return FP_FAIL, (f"index.html doesn't load {', '.join(unloaded)}" if unloaded else
+                         "index.html loads the script files in a different order than web.JS_FILES")
+    return FP_OK, f"{len(want)} script files, all served and loaded in order: {', '.join(want)}"
 
 
 def _fp_route(path):
@@ -466,12 +482,13 @@ def _floorplan_html() -> str:
     for i, m in enumerate(F.rs_files[:8]):
         nodes[f"rs_{m}"] = (430 + (i % 4) * 157, 890 + (i // 4) * 62, 147, 50, f"{m}.rs",
                             ", ".join(F.rs_exports.get(m, [])) or "helper", _fp_rust_mod(m))
-    paths = sorted(F.routes.keys() | F.calls, key=lambda p: (p.startswith("/x"), p))[:30]
+    paths = sorted({FP_JS_CHIP if p.startswith(FP_JS_CHIP) else p for p in F.routes.keys() | F.calls},
+                   key=lambda p: (p.startswith("/x"), p))[:30]
     step = 28 if len(paths) <= 25 else 24          # a 6th row still fits inside the room
     chips = [(p, 430 + (i % 5) * 124, 330 + (i // 5) * step, 118, step - 6) for i, p in enumerate(paths)]
 
     node_res = {k: _fp_run(n[6], F) if n[6] else None for k, n in nodes.items()}
-    chip_res = [_fp_run(_fp_route(c[0]), F) for c in chips]
+    chip_res = [_fp_run(_fp_scripts if c[0] == FP_JS_CHIP else _fp_route(c[0]), F) for c in chips]
     edge_res = [_fp_run(e[3], F) for e in FP_EDGES]
     name = lambda k: "REST API" if k == "api" else nodes[k][4]  # noqa: E731
 

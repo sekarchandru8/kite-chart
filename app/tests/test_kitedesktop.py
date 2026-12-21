@@ -642,9 +642,11 @@ class FloorplanTests(AppTestCase):
         self.assertRegex(page, r"all \d+ routes the page calls are served")
         self.assertNotIn("the page calls routes the server", page)
         self.assertRegex(page, r"kitedesktop\.py \+ kitechart/ running \(pid \d+, \d+ lines in \d+ files\)")
+        self.assertIn(f"{len(web.JS_FILES)} script files, all served and loaded in order", page)
         for name in web.JS_FILES:
             with self.subTest(script=name):
                 self.assertIn(f"/static/js/{name}", page)
+        self.assertNotIn('class="chip idle"', page)      # every route box has a known user
 
 
 if __name__ == "__main__":

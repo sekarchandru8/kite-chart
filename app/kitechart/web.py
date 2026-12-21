@@ -41,8 +41,9 @@ STYLE_CSS = _web_file("static/style.css")
 
 # The page's script, in load order. Plain <script> files sharing one global
 # scope; index.html loads them in this order and boot.js starts the page.
-JS_FILES = ("core.js", "indicators.js", "chart-panel.js", "session.js", "sync.js",
-            "toolbar.js", "tabs.js", "watchlist.js", "boot.js")
+JS_FILES = ("core.js", "indicators.js",
+            "chart-panel.js", "chart-panel-load.js", "chart-panel-live.js", "chart-panel-draw.js",
+            "session.js", "sync.js", "toolbar.js", "tabs.js", "watchlist.js", "boot.js")
 JS_SOURCES = {name: _web_file(f"static/js/{name}") for name in JS_FILES}
 APP_JS = "".join(JS_SOURCES.values())   # the whole script (fingerprint, Floorplan checks)
 
