@@ -248,22 +248,24 @@ class ChartPanel {
     const amt = +CONFIG.nse.trade_amount || 0;
     const price = this._lastLtp;
     const lev = this.lev;
+    // Runs on every price change: touch the badge only where something changed.
+    const q = this.qtyEl, set = (k, v) => { if (q[k] !== v) q[k] = v; };
     if (!(amt > 0 && price > 0 && lev > 0 && this.state.symbol)) {
-      this.qtyEl.textContent = ""; this.qtyEl.title = "";
+      set("textContent", ""); set("title", "");
       return;
     }
     const thr = Math.max(0, +CONFIG.nse.trade_threshold || 0);
     const full = Math.floor((amt / price) * lev + 1e-9);
     const qty = Math.max(0, full - thr);
-    this.qtyEl.textContent = `Qty ${qty}`;
+    set("textContent", `Qty ${qty}`);
     // Sit just left of the price axis, whatever its width.
     try {
       const w = this.chart?.priceScale("right").width();
-      if (w > 0) this.qtyEl.style.right = `${w + 8}px`;
+      if (w > 0 && q.style.right !== `${w + 8}px`) q.style.right = `${w + 8}px`;
     } catch {}
-    this.qtyEl.title = `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
+    set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
       + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")
-      + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`;
+      + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`);
   }
 
   // A stock is only shown once its leverage is known (and, with the filter on,

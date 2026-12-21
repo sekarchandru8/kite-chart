@@ -5,6 +5,16 @@
    defines them on the class just like methods written inside it. */
 "use strict";
 
+// A series title is the value shown on the price axis. Changing it makes the
+// chart do a full update, so it is re-set only when the shown text (2 decimals)
+// differs; long SMAs keep the same text over many ticks.
+const _seriesTitle = new WeakMap();
+function setSeriesTitle(series, title) {
+  if (_seriesTitle.get(series) === title) return;
+  _seriesTitle.set(series, title);
+  series.applyOptions({ title });
+}
+
 ChartPanel._addMethods({
   _applyIndicators() {
     const ind = this.state.indicators;
@@ -120,10 +130,10 @@ ChartPanel._addMethods({
     const t = this.candles[this.candles.length - 1].time;
     for (const s of (this._ind?.sma || [])) {
       const v = smaLast(this.candles, s.period);
-      if (v == null) { s.series.applyOptions({ title: "SMA" + s.period }); continue; }
+      if (v == null) { setSeriesTitle(s.series, "SMA" + s.period); continue; }
       s.map.set(t, v);
       s.series.update({ time: t, value: v });
-      s.series.applyOptions({ title: `SMA${s.period} ${v.toFixed(2)}` });
+      setSeriesTitle(s.series, `SMA${s.period} ${v.toFixed(2)}`);
     }
   },
 
@@ -139,9 +149,9 @@ ChartPanel._addMethods({
       [this.vwapLowerSeries, "VWAP LB", x.sd > 0 ? x.value - VWAP_BAND_MULT * x.sd : null],
     ];
     for (const [series, name, v] of lines) {
-      if (v == null) { series.applyOptions({ title: "" }); continue; }
+      if (v == null) { setSeriesTitle(series, ""); continue; }
       series.update({ time: x.time, value: v });
-      series.applyOptions({ title: `${name} ${v.toFixed(2)}` });
+      setSeriesTitle(series, `${name} ${v.toFixed(2)}`);
     }
   },
 
@@ -149,16 +159,20 @@ ChartPanel._addMethods({
   _syncLegendOpen() {
     this.legendBody.classList.toggle("hidden", !this._legendOpen);
     this.legendToggle.textContent = this._legendOpen ? "▴" : "▾";
+    if (this._legendOpen) this._updateLegend();   // a closed legend isn't kept current
   },
 
   _updateLegend(time) {
-    if (!this.candles.length || !this._candleMap) {
-      this.legendVol.textContent = "Vol —"; this.legendBody.innerHTML = ""; return;
-    }
+    // Runs on every tick and crosshair move: touch the DOM only where the text
+    // changed, and skip the indicator rows while the legend is closed.
+    const setVol = (text) => { if (text !== this._legendVolText) this.legendVol.textContent = this._legendVolText = text; };
+    const setBody = (html) => { if (html !== this._legendHtml) this.legendBody.innerHTML = this._legendHtml = html; };
+    if (!this.candles.length || !this._candleMap) { setVol("Vol —"); setBody(""); return; }
     let t = time;
     if (t == null || !this._candleMap.has(t)) t = this.candles[this.candles.length - 1].time;
     const c = this._candleMap.get(t);
-    this.legendVol.textContent = "Vol " + fmtVol(c ? c.volume : null);   // always visible
+    setVol("Vol " + fmtVol(c ? c.volume : null));   // always visible
+    if (!this._legendOpen) return;                  // rows filled in when it opens
     const rows = [];
     for (const s of (this._ind?.sma || [])) {
       const v = s.map.get(t);
@@ -172,7 +186,7 @@ ChartPanel._addMethods({
       rows.push(`<span style="color:#ff9800">VWAP ${fmt(x?.value)}</span>`);
       rows.push(`<span style="color:#ffb74d">VWAP LB ${fmt(off != null ? x.value - off : null)}</span>`);
     }
-    this.legendBody.innerHTML = rows.join("");
+    setBody(rows.join(""));
   },
 
   /* ---- canvas overlay: volume profile, FVG, order blocks ---- */
