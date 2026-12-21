@@ -23,7 +23,9 @@ import stat
 import sys
 import tempfile
 import time
+import subprocess
 import unittest
+from urllib.parse import parse_qs, urlparse
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, APP_DIR)
@@ -42,7 +44,7 @@ socket.create_connection = _no_network
 sys.modules["keyring"] = None
 
 import kitedesktop  # noqa: E402,F401  (after the network block on purpose; registers every route)
-from kitechart import kite, store, web  # noqa: E402
+from kitechart import kite, kite_auth, store, ticker, tls, web  # noqa: E402
 
 logging.getLogger("kitechart").setLevel(logging.CRITICAL)
 logging.getLogger("werkzeug").setLevel(logging.CRITICAL)
@@ -340,6 +342,75 @@ class AuthTests(AppTestCase):
 
     def test_callback_without_token(self):
         self.assertEqual(self.client.get("/callback", headers=HOST).status_code, 400)
+
+    # ---- /callback: only the website login this app started -------------------
+    def start_browser_login(self) -> str:
+        """GET /login/browser -> Zerodha's login URL; returns the one-time state."""
+        r = self.client.get("/login/browser", headers=HOST)
+        self.assertEqual(r.status_code, 302)
+        url = urlparse(r.headers["Location"])
+        self.assertEqual((url.scheme, url.netloc, url.path), ("https", "kite.zerodha.com", "/connect/login"))
+        q = parse_qs(url.query)
+        self.assertEqual((q["v"], q["api_key"]), (["3"], ["key1"]))
+        state = parse_qs(q["redirect_params"][0])["state"][0]
+        self.assertGreaterEqual(len(state), 30)
+        return state
+
+    def callback(self, **args):
+        return self.client.get("/callback", query_string=args, headers=HOST)
+
+    def refused(self, **args):
+        """A /callback that must be refused (and logged)."""
+        kite._warn_seen.clear()                  # the warning is rate-limited
+        with self.assertLogs("kitechart", "WARNING"):
+            r = self.callback(**args)
+        self.assertEqual(r.status_code, 400)
+        return r
+
+    def test_callback_refuses_a_login_the_app_did_not_start(self):
+        self.logged_in()
+        finished = []
+        kite.service._finish_login = lambda key, secret, rt: finished.append(rt)
+        for args in ({"request_token": "EVIL"},                          # no website login started
+                     {"request_token": "EVIL", "state": "guess"}):
+            self.assertIn("wasn't started from Kite Chart", self.refused(**args).get_data(as_text=True))
+        state = self.start_browser_login()
+        self.refused(request_token="EVIL", state=state + "x")
+        self.assertEqual(finished, [])
+        self.assertEqual(store.load()["kite"]["access_token"], "tok")   # the session is untouched
+        # a wrong guess doesn't cancel the real login
+        self.assertEqual(self.callback(request_token="RT1", state=state, action="login",
+                                       status="success").status_code, 200)
+        self.assertEqual(finished, ["RT1"])
+
+    def test_callback_state_is_one_use_and_expires(self):
+        self.logged_in()
+        finished = []
+        kite.service._finish_login = lambda key, secret, rt: finished.append(rt)
+        state = self.start_browser_login()
+        self.assertEqual(self.callback(request_token="RT1", state=state).status_code, 200)
+        self.refused(request_token="RT2", state=state)                   # replay
+        state = self.start_browser_login()
+        at, st = kite.service._browser_login
+        kite.service._browser_login = (at - kite_auth.BROWSER_LOGIN_SECONDS - 1, st)
+        self.refused(request_token="RT3", state=state)                   # too late
+        self.assertEqual(self.callback(request_token="RT4", state=state, status="cancelled").status_code, 400)
+        self.assertEqual(finished, ["RT1"])
+
+    def test_callback_messages_are_plain_text(self):
+        self.logged_in()
+        state = self.start_browser_login()
+        def fail(key, secret, rt):
+            raise kite.KiteError("Login failed: <script>alert(1)</script>")
+        kite.service._finish_login = fail
+        r = self.refused(request_token="<img src=x onerror=alert(1)>", state=state)
+        self.assertEqual(r.mimetype, "text/plain")
+        self.assertEqual(self.callback().mimetype, "text/plain")              # missing token
+
+    def test_browser_login_needs_saved_keys(self):
+        r = self.client.get("/login/browser", headers=HOST)
+        self.assertEqual((r.status_code, r.mimetype), (400, "text/plain"))
+        self.assertIn("API key", r.get_data(as_text=True))
 
     def test_logout_clears_the_token(self):
         self.logged_in()
@@ -647,6 +718,62 @@ class FloorplanTests(AppTestCase):
             with self.subTest(script=name):
                 self.assertIn(f"/static/js/{name}", page)
         self.assertNotIn('class="chip idle"', page)      # every route box has a known user
+
+
+# =============================================================================
+# certificate checks on the connections to Zerodha
+# =============================================================================
+class TlsTests(AppTestCase):
+    def test_tick_websocket_checks_the_server_certificate(self):
+        """Local TLS servers (tls_probe.py, its own process): a fake ws.kite.trade
+        must not get the access token; a trusted certificate with the right
+        name does (so the check isn't simply refusing everything)."""
+        probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tls_probe.py")
+        r = subprocess.run([sys.executable, "-I", probe], capture_output=True, text=True, timeout=60)
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(got["impostor"], "", "sent the access token to a fake server")
+        self.assertEqual(got["wrong_name"], "", "accepted a certificate for another name")
+        self.assertIn("access_token=SECRET", got["trusted"])
+
+    def test_the_ticker_connects_with_those_checks(self):
+        seen = []
+        orig = (ticker.connectWS, ticker._start_reactor)
+        ticker.connectWS = lambda factory, contextFactory=None, timeout=30: seen.append(contextFactory)
+        ticker._start_reactor = lambda threaded: None
+        try:
+            ticker.FastKiteTicker("key1", "tok").connect(threaded=True, disable_ssl_verification=True)
+        finally:
+            ticker.connectWS, ticker._start_reactor = orig
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(type(seen[0]).__name__, "ClientTLSOptions")   # not ClientContextFactory
+        self.assertEqual(seen[0]._hostname, "ws.kite.trade")
+
+    def test_https_uses_the_system_certificates(self):
+        import requests
+        if not os.path.isfile(tls.SYSTEM_CA_BUNDLE):
+            self.skipTest("no system certificate bundle on this machine")
+        verify = requests.Session().merge_environment_settings(
+            "https://api.kite.trade", {}, None, True, None)["verify"]
+        self.assertEqual(verify, os.environ.get("REQUESTS_CA_BUNDLE"))
+        self.assertTrue(os.path.isfile(verify))
+
+
+class BrokerageRatesTests(AppTestCase):
+    def test_floorplan_reports_when_the_rates_were_checked(self):
+        import kitecore
+        from kitechart import floorplan
+        checked = kitecore.brokerage_report([])["rates_checked"]
+        st, msg = floorplan._fp_brk_rates(None)
+        self.assertEqual(st, floorplan.FP_OK, msg)
+        self.assertIn(f"Zerodha rates checked {checked}", msg)
+        old = floorplan.RATES_STALE_DAYS
+        floorplan.RATES_STALE_DAYS = -1                      # pretend it is long ago
+        try:
+            st, msg = floorplan._fp_brk_rates(None)
+        finally:
+            floorplan.RATES_STALE_DAYS = old
+        self.assertEqual(st, floorplan.FP_FAIL)
+        self.assertIn("zerodha.com/charges", msg)
 
 
 if __name__ == "__main__":

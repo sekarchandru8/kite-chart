@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlencode
 
-from flask import Flask, Response, jsonify, request, stream_with_context
+from flask import Flask, Response, jsonify, redirect, request, stream_with_context
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 import orjson    # Rust JSON library: every JSON encode/decode in the app
@@ -297,15 +297,34 @@ def api_logout():
     return jsonify(service.status())
 
 
+def _text(msg: str, status: int) -> Response:
+    """Plain text, so nothing in it (Zerodha's message, the URL) runs as HTML."""
+    return Response(msg, status=status, mimetype="text/plain")
+
+
+@app.get("/login/browser")
+def login_browser():
+    """Log in through Zerodha's own website (link in the API keys box), e.g.
+    when the Login button's 2FA flow fails. Zerodha sends the browser back to
+    /callback with the one-time state made here."""
+    try:
+        return redirect(service.browser_login_url())
+    except KiteError as e:
+        return _text(f"Login failed: {e}", 400)
+
+
 @app.get("/callback")
 def callback():
     request_token = request.args.get("request_token", "")
     if not request_token:
-        return "Missing request_token", 400
+        return _text("Missing request_token", 400)
+    if request.args.get("status", "success") != "success":
+        return _text("Zerodha reported the login as not successful.", 400)
     try:
-        service.complete_login(request_token)
+        service.complete_login(request_token, request.args.get("state", ""))
     except KiteError as e:
-        return f"Login failed: {e}", 400
+        warn_throttled("callback", f"/callback refused: {e}")
+        return _text(f"Login failed: {e}", 400)
     # Bounce straight back to the app (same tab).
     return (
         "<html><head><meta http-equiv='refresh' content='0; url=/'></head>"

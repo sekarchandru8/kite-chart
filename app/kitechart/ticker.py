@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import queue
 import threading
+from urllib.parse import urlparse
 
+from autobahn.twisted.websocket import connectWS
 from kiteconnect import KiteTicker
+from twisted.internet import reactor
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 import orjson    # Rust JSON library: every JSON encode/decode in the app
 from .store import load
 from .kite import KiteError, KiteService, service, warn_throttled
+from .tls import tick_tls
 
 
 # =============================================================================
@@ -28,6 +32,38 @@ class FastKiteTicker(KiteTicker):
     def _parse_binary(self, bin):
         ticks = kitecore.parse_ticks(bin)
         return ticks if ticks is not None else super()._parse_binary(bin)
+
+    def connect(self, threaded=False, disable_ssl_verification=False, proxy=None):
+        """kiteconnect's connect(), except that the wss:// connection checks
+        ws.kite.trade's certificate (kiteconnect's checks none: see tls.py).
+        disable_ssl_verification is ignored on purpose. Reconnects reuse the
+        same checked connection."""
+        self._create_connection(self.socket_url, useragent=self._user_agent(),
+                                proxy=proxy, headers={"X-Kite-Version": "3"})
+        tls = tick_tls(urlparse(self.socket_url).hostname) if self.factory.isSecure else None
+        connectWS(self.factory, contextFactory=tls, timeout=self.connect_timeout)
+        _start_reactor(threaded)
+
+
+_reactor_lock = threading.Lock()
+_reactor_started = False
+
+
+def _start_reactor(threaded: bool) -> None:
+    """Run Twisted's reactor once (in a daemon thread when `threaded`), as
+    kiteconnect's connect() does; later connects reuse it. The flag (not
+    reactor.running, which turns true only once the thread is going) keeps two
+    quick connects from starting it twice."""
+    global _reactor_started
+    with _reactor_lock:
+        if _reactor_started or reactor.running:
+            return
+        _reactor_started = True
+    if threaded:   # signals can only be installed on the main thread
+        threading.Thread(target=reactor.run, kwargs={"installSignalHandlers": False},
+                         name="kite-ticker", daemon=True).start()
+    else:
+        reactor.run()
 
 
 def _sse_ticks(ticks: list[dict]) -> bytes:

@@ -541,6 +541,7 @@ body.popout-mode #defaultTfWrap { display: none; }
   z-index: 50;
 }
 .modal.hidden { display: none; }
+.modal-card a { color: var(--accent); }
 .modal-card {
   background: var(--panel);
   border: 1px solid var(--border);

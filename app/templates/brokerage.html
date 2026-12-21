@@ -23,6 +23,7 @@
     th { color: var(--muted); font-weight: 600; }
     th:first-child, td:first-child, td.note { text-align: left; }
     td.note { color: var(--muted); font-size: 12px; }
+    .warn { color: #ffb74d; }
     tfoot td { font-weight: 700; border-bottom: none; }
     .pos { color: var(--green); } .neg { color: var(--red); }
     .charges { cursor: help; text-decoration: underline dotted var(--muted); }
@@ -38,6 +39,7 @@
 <script>
 const inr = (v) => "₹" + Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = (v) => `<span class="${v >= 0 ? "pos" : "neg"}">${v < 0 ? "−" : ""}${inr(v)}</span>`;
+const RATES_STALE_DAYS = 183;   // same as the Floorplan's check
 const LABELS = { brokerage: "Brokerage", stt: "STT", txn: "Exchange txn", sebi: "SEBI",
                  stamp: "Stamp duty", gst: "GST", dp: "DP charges" };
 
@@ -67,9 +69,17 @@ async function poll() {
   when.textContent = "live · " + new Date().toLocaleTimeString("en-IN");
   if (raw === lastJson) return;
   lastJson = raw;
+  // Zerodha changes its charges now and then: say when the rates were checked,
+  // and warn once that is over 6 months ago (kitecore/src/brokerage.rs).
+  const age = Math.floor((Date.now() - Date.parse(j.rates_checked + "T00:00:00+05:30")) / 864e5);
+  const stale = !(age <= RATES_STALE_DAYS);
+  const rates = `<p class="${stale ? "warn" : "muted"}">Charges use Zerodha's published equity
+    rates, checked ${j.rates_checked}${stale ? ` (${age} days ago): Zerodha may have changed
+    them since. Compare with zerodha.com/charges and update kitecore/src/brokerage.rs` : ""}.
+    Hover a charge for its breakdown.</p>`;
   if (!j.rows.length) {
     out.className = "muted";
-    out.textContent = "No equity trades executed today.";
+    out.innerHTML = "No equity trades executed today." + (stale ? rates : "");
     return;
   }
   const rows = j.rows.map((r) => {
@@ -100,7 +110,7 @@ async function poll() {
         <td>${inr(j.charges)}</td><td>${signed(j.net)}</td><td></td></tr></tfoot>
     </table>
     ${j.skipped.length ? `<p class="muted">Not included (not equity): ${j.skipped.join(", ")}</p>` : ""}
-    <p class="muted">Charges use Zerodha's published equity rates; hover a charge for its breakdown.</p>`;
+    ${rates}`;
 }
 document.getElementById("reload").addEventListener("click", load);
 load();

@@ -1,13 +1,18 @@
 //! Day P&L after Zerodha charges (the "Zerodha Brokerage" window).
 //!
-//! Equity rates from zerodha.com/charges (checked 2026-10-07). They change now
-//! and then; if a contract note disagrees, compare with that page.
+//! Equity rates from zerodha.com/charges (checked on RATES_CHECKED). They change
+//! now and then: when this date is over 6 months old the Brokerage window and
+//! the Floorplan say so. After comparing with that page, update any rate that
+//! changed (and the tests' figures below), then RATES_CHECKED.
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use std::collections::HashMap;
 
 use crate::pyfloat::{opt_str, py_round, py_round0, py_sum};
+
+/// The day the rates below were last compared with zerodha.com/charges.
+pub const RATES_CHECKED: &str = "2026-12-21";
 
 const BRK_INTRADAY_PCT: f64 = 0.0003; // 0.03% or ₹20 per executed order, whichever is lower
 const BRK_ORDER_CAP: f64 = 20.0;
@@ -209,6 +214,7 @@ pub fn brokerage_report<'py>(py: Python<'py>, trades: Vec<Bound<'py, PyDict>>) -
     out.set_item("gross", py_round(py_sum(gross_all), 2))?;
     out.set_item("charges", py_round(py_sum(charges_all), 2))?;
     out.set_item("net", py_round(py_sum(net_all), 2))?;
+    out.set_item("rates_checked", RATES_CHECKED)?;
     Ok(out)
 }
 
@@ -376,6 +382,15 @@ mod tests {
             let out = brokerage_report(py, vec![]).unwrap();
             assert!(rows(&out).is_empty());
             assert_eq!((f(&out, "gross"), f(&out, "charges"), f(&out, "net")), (0.0, 0.0, 0.0));
+            assert_eq!(s(&out, "rates_checked"), RATES_CHECKED);
         });
+    }
+
+    #[test]
+    fn rates_checked_is_a_real_past_date() {
+        // YYYY-MM-DD, so the Python side can work out how old the check is.
+        let p: Vec<u32> = RATES_CHECKED.split('-').map(|x| x.parse().unwrap()).collect();
+        assert_eq!((RATES_CHECKED.len(), p.len()), (10, 3));
+        assert!((2024..2100).contains(&p[0]) && (1..=12).contains(&p[1]) && (1..=31).contains(&p[2]));
     }
 }

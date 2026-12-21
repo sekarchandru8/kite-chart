@@ -11,7 +11,7 @@ import socket
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 import orjson    # Rust JSON library: every JSON encode/decode in the app
@@ -254,7 +254,8 @@ def _fp_routes_all(F):
     return FP_OK, f"all {len(F.calls)} routes the page calls are served"
 
 
-_FP_ROUTE_USERS = {"/callback": "Zerodha redirects here after login",
+_FP_ROUTE_USERS = {"/callback": "Zerodha redirects here after a website login (one-time state checked)",
+                   "/login/browser": "the API keys box's \"log in on Zerodha's website\" link",
                    "/x/floorplan": "loaded by the Floorplan tab",
                    "/x/brk": "the Zerodha Brokerage window",
                    "/static/style.css": "the page's stylesheet",
@@ -360,6 +361,22 @@ def _fp_kitecore(F):
     return FP_OK, f"kitecore {kitecore.__version__} loaded; all {len(F.py_uses)} functions Python uses exist"
 
 
+RATES_STALE_DAYS = 183   # Zerodha's charges checked more than ~6 months ago: say so
+
+
+def _fp_brk_rates(F):
+    checked = kitecore.brokerage_report([]).get("rates_checked", "")
+    try:
+        age = (datetime.now(IST).date() - date.fromisoformat(checked)).days
+    except ValueError:
+        return FP_FAIL, f"brokerage.rs has no valid RATES_CHECKED date ({checked!r})"
+    ago = "today" if age <= 0 else f"{age} day{'s' if age != 1 else ''} ago"
+    if age > RATES_STALE_DAYS:
+        return FP_FAIL, (f"Zerodha rates last checked {checked} ({ago}): compare "
+                         "kitecore/src/brokerage.rs with zerodha.com/charges")
+    return FP_OK, f"Zerodha rates checked {checked} ({ago})"
+
+
 def _fp_rust_mod(mod):
     def f(F):
         src = os.path.join(FP_RUST_SRC, f"{mod}.rs")
@@ -421,7 +438,7 @@ FP_NODES = {
     "service": (645, 545, 190, 56, "KiteService", "quotes · candles · lists", None),
     "ticker": (860, 545, 190, 56, "TickerHub", "websocket → SSE", None),
     "store": (430, 640, 190, 50, "Config store", "load / update", None),
-    "brk": (645, 640, 190, 50, "Brokerage report", "today's trades", None),
+    "brk": (645, 640, 190, 50, "Brokerage report", "today's trades", _fp_brk_rates),
     "accounts": (860, 640, 190, 50, "Account launcher", "Edge / Firefox", None),
     "kitecore": (430, 820, 620, 44, "kitecore (compiled Rust module)", "", _fp_kitecore),
     "kiteapi": (1130, 300, 320, 56, "api.kite.trade", "Kite Connect REST", None),

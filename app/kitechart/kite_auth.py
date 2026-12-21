@@ -4,8 +4,10 @@ authenticated client every other call goes through."""
 
 from __future__ import annotations
 
+import hmac
+import secrets
 import time
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import requests
 
@@ -31,6 +33,12 @@ KITE_CONNECT_URL = "https://kite.zerodha.com/connect/login"
 
 # How long a login started by the Login button stays usable for the code.
 LOGIN_PENDING_SECONDS = 240
+
+# How long a login through Zerodha's website (the API-keys box link) may take.
+# /callback only accepts the request_token Zerodha sends back with that
+# login's one-time `state`: any other page sending the browser to /callback
+# (to log the app in to someone else's Zerodha account) is refused.
+BROWSER_LOGIN_SECONDS = 600
 
 _LOGIN_HEADERS = {
     "User-Agent": (
@@ -98,7 +106,29 @@ class AuthMixin:
                 raise self._expired(f" ({e})")
             raise KiteError(f"{what} error: {e}")
 
-    def complete_login(self, request_token: str) -> None:
+    def browser_login_url(self) -> str:
+        """Zerodha's login page for this app's API key, carrying a fresh
+        one-time `state` that Zerodha hands back to /callback."""
+        k = load()["kite"]
+        if not k["api_key"] or not k["api_secret"]:
+            raise KiteError("Save your API key/secret first.")
+        state = secrets.token_urlsafe(24)
+        with self._login_lock:
+            self._browser_login = (time.time(), state)
+        return (f"{KITE_CONNECT_URL}?v=3&api_key={quote(k['api_key'], safe='')}"
+                f"&redirect_params={quote('state=' + state, safe='')}")
+
+    def complete_login(self, request_token: str, state: str = "") -> None:
+        """/callback: only for the browser login this app started (matching
+        one-time state, within BROWSER_LOGIN_SECONDS); used up once it matches."""
+        with self._login_lock:
+            p = self._browser_login
+            if not (p and time.time() - p[0] < BROWSER_LOGIN_SECONDS
+                    and hmac.compare_digest(state.encode(), p[1].encode())):
+                raise KiteError("This login wasn't started from Kite Chart (or took over 10 "
+                                "minutes). Use the app's Login button, or start the website "
+                                "login again from the API keys box.")
+            self._browser_login = None           # one use; a wrong state doesn't cancel it
         k = load()["kite"]
         if not k["api_key"] or not k["api_secret"]:
             raise KiteError("Save your API key/secret first.")

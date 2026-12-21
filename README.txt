@@ -95,6 +95,7 @@ Folders and files
                               leverage (one gate: Kite's 1 quote call a second)
       kite_market.py          Kite's own lists: top gainers / losers / most active
       kite_candles.py         historical candles for the charts
+      tls.py                certificate checks on every connection to Zerodha
       ticker.py             live ticks (KiteTicker websocket -> the page)
       web.py                Flask: request guard, page files, every /api route
       floorplan.py          the Floorplan tab
@@ -163,25 +164,47 @@ Login secrets (API secret, Zerodha password, access token)
   "Kite Chart (kiteownversion)" in KWallet Manager (or Seahorse); Logout in
   the app removes only the access token.
 
+Connections to Zerodha
+  Every HTTPS / websocket connection checks Zerodha's certificate against the
+  system's certificates (/etc/ssl/certs, updated by Debian with the normal
+  system updates), so there are no certificates to keep current by hand.
+  kiteconnect's live-tick websocket on its own checks no certificate, and
+  would hand the access token to anyone posing as ws.kite.trade (on public
+  Wi-Fi, say); the app connects it with full checks instead (tls.py).
+  Logging in through Zerodha's website (the link in the API keys box, for when
+  the Login button's 2FA flow fails) comes back to /callback with a one-time
+  code: /callback refuses any login the app didn't start, so no other web page
+  can log the app in to a different Zerodha account.
+
+Zerodha's charges (the Brokerage window)
+  The rates are in kitecore/src/brokerage.rs, with RATES_CHECKED, the day
+  they were last compared with zerodha.com/charges (2026-12-21: all equal).
+  Once that is over 6 months old, the Brokerage window and the Floorplan say
+  so. Then: compare the rates with that page, change any that differ (and
+  the figures in that file's tests), set RATES_CHECKED to today, and run the
+  Rust tests. The launcher rebuilds the Rust core on the next start.
+
 Upgrade a Python library: change its version in app/requirements.txt, run
   ./launcher/KiteChart.sh --setup, then run the Python tests below.
 
 Run the Rust tests:        cd kitecore && cargo test
-  56 tests: top gainers / losers / most-active ranking and filters, market
+  57 tests: top gainers / losers / most-active ranking and filters, market
   breadth, F&O list, MIS-leverage filter, brokerage + P&L (expected figures
   worked out by hand from Zerodha's rate card), Kite candle parsing, week /
   month resampling, the candle cache, live tick frames, the instrument map,
   symbol search, ETF detection and the Python-matching rounding.
   They run the Python-facing functions in an embedded Python, so they need
   libpython3-dev (apt). Run them after any change in kitecore/src, and after
-  updating Zerodha's rates in brokerage.rs (then fix the tests' figures too).
+  updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  59 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  67 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
   config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
   login status and the 8 h session, API keys + password saving, the 2FA login
-  flow against a fake Zerodha, settings saving (login details can't be changed
+  flow against a fake Zerodha, /callback refusing logins the app didn't start
+  (one-time code: wrong, replayed, expired), certificate checks (a fake
+  ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed
   through it), the data routes failing cleanly when logged out, the login
   secrets in the keyring (moving old ones in, never losing one when the
   keyring is missing, locked, refusing or silent), the local chart library

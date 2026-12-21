@@ -53,6 +53,8 @@ class KiteService(AuthMixin, QuotesMixin, MarketMixin, CandlesMixin):
         # request_id, twofa_type) — the code typed next is checked against it.
         self._login_lock = threading.Lock()
         self._pending_login: tuple | None = None
+        # Login through Zerodha's website: (at, one-time state) — see /callback.
+        self._browser_login: tuple | None = None
 
 
 service = KiteService()
