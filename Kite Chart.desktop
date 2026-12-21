@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Kite Chart (Kite own)
+Comment=Kite 2x2 Charts, Kite-own lists: top gainers/losers + most active from Zerodha Kite (Python + Rust)
+Exec=sh -c 'cd "$(dirname "$0")" && exec ./launcher/KiteChart.sh' %k
+Icon=/home/chandru/Desktop/linux/TradeSoftware/kiteownversion/launcher/icon.png
+Terminal=false
+Categories=Office;Finance;
+StartupNotify=true

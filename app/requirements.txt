@@ -1,0 +1,52 @@
+# Kite Chart (Kite-own version) — Debian 13 dependencies, installed automatically by
+# launcher/KiteChart.sh into ./.venv (which also sees the system python3-gi /
+# WebKit2GTK bindings).
+#
+# Exact versions (==): every setup installs exactly the versions the app was
+# tested with, so a new release of some library can't break it on its own.
+# To upgrade one: change its version here, run ./launcher/KiteChart.sh --setup,
+# then run the tests (README: "Run the Python tests"). A few helpers (idna,
+# charset-normalizer, ...) come from Debian's own packages and aren't pinned.
+
+# ---- used by the app directly ------------------------------------------------
+Flask==3.1.3          # web backend serving the API + the page
+kiteconnect==5.2.2    # Zerodha Kite Connect: login, quotes, candles, live ticks
+requests==2.34.2      # HTTP client for the Zerodha login (newer than Debian's)
+urllib3==2.8.1        # requests' HTTP layer (newer than Debian's)
+certifi==2026.11.20   # HTTPS root certificates: bump this now and then
+pywebview==6.2.1      # native desktop window (GTK + WebKit2GTK on Linux)
+orjson==3.13.0        # Rust JSON library: all JSON encode/decode in the app
+keyring==25.7.0       # system keyring (KWallet / GNOME Keyring) for the login secrets
+maturin==1.16.0       # builds the Rust core ./kitecore (PyO3) into the venv
+
+# ---- what those need (pinned too, so setup is repeatable) --------------------
+attrs==26.1.0
+autobahn==19.11.2
+Automat==25.4.16
+blinker==1.9.0
+bottle==0.13.5
+cffi==2.1.1
+constantly==23.10.4
+cryptography==51.0.1
+hyperlink==21.0.0
+Incremental==24.11.0
+itsdangerous==2.2.0
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+jeepney==0.9.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+more-itertools==11.2.1
+proxy_tools==0.1.0
+pycparser==3.12
+pyOpenSSL==26.5.1
+python-dateutil==4.0.0
+SecretStorage==3.5.0
+service-identity==26.1.0
+six==1.17.0
+Twisted==26.10.0
+txaio==26.11.1
+tzdata==2026.6
+Werkzeug==3.1.9
+zope.interface==8.7

@@ -1,0 +1,72 @@
+/* ---------------- live RAM meter ---------------- */
+// App total = Python backend + every WebKit helper process; the bar is system-wide use.
+function fmtMb(mb) { return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB"; }
+async function memTick() {
+  if (document.hidden) return;          // minimised: nobody is looking at the meter
+  let j;
+  try { j = await (await fetch("/api/mem", { cache: "no-store" })).json(); } catch { return; }
+  if (!j || j.app_mb == null) return;
+  document.getElementById("memApp").textContent = fmtMb(j.app_mb);
+  const pct = j.sys_total_mb ? (100 * j.sys_used_mb / j.sys_total_mb) : 0;
+  const fill = document.getElementById("memBarFill");
+  fill.style.width = pct.toFixed(1) + "%";
+  fill.classList.toggle("warn", pct >= 75 && pct < 90);
+  fill.classList.toggle("high", pct >= 90);
+  document.getElementById("memSys").textContent = "sys " + Math.round(pct) + "%";
+  // Account browser windows (Accounts menu / Qty Updater): shown only while open.
+  const accts = Object.entries(j.firefox_accounts || {});
+  document.getElementById("memFfWrap").classList.toggle("hidden", !accts.length);
+  document.getElementById("memFf").textContent = fmtMb(j.firefox_mb || 0);
+  document.getElementById("memMeter").title =
+    "App RAM (PSS): " + fmtMb(j.app_mb) + "\n" +
+    j.procs.map((p) => `  ${p.name} [${p.pid}]: ${fmtMb(p.mb)}`).join("\n") +
+    (accts.length ? `\n\nAccount browsers: ${fmtMb(j.firefox_mb)}\n` +
+      accts.map(([n, mb]) => `  Account ${n}: ${fmtMb(mb)}`).join("\n") : "") +
+    `\n\nSystem: ${fmtMb(j.sys_used_mb)} / ${fmtMb(j.sys_total_mb)} used`;
+}
+function startMemMeter() {
+  memTick();
+  setInterval(memTick, 5000);
+}
+
+/* ---------------- boot ---------------- */
+async function boot() {
+  startMemMeter();                      // independent of login / config
+  await syncClock();                    // before anything reads the clock
+  setInterval(syncClock, 5 * 60 * 1000);
+  CONFIG = await api("/api/config");
+  markSaved();
+  const saved = PAGES.includes(CONFIG.active_page) && !tabHidden(CONFIG.active_page)
+    ? CONFIG.active_page : TAB_ORDER.find((n) => !tabHidden(n));
+  activePage = mainPage = POPOUT_PAGE || saved;
+  if (POPOUT) document.body.classList.add("popout-mode");
+  if (POPOUT_PAGE)
+    document.title = "Kite — " + document.querySelector(`#tab${POPOUT_PAGE} .tab-name`).textContent;
+  if (POPOUT_STOCK) document.title = "Kite — " + POPOUT_STOCK;
+  // A popout builds only its page; a stock popout builds none of pages 1-6.
+  // A hidden tab builds no charts at all (see buildPage).
+  const shows = (n) => !POPOUT_STOCK && (!POPOUT_PAGE || POPOUT_PAGE === n) && !tabHidden(n);
+  for (const n of PAGES) if (shows(n)) buildPage(n);
+  bindFilters();
+  bindLevFilter();
+  bindTradeAmount();
+  bindKeysModal();
+  bindNav();
+  bindTabMenu();
+  bindAccountMenu();
+  bindSearch();
+  bindWatchlist();
+  bindDefaultTf();
+  switchPage(activePage);   // sets visibility
+  // Stock popout: its indicators come from the first Top Gainers chart.
+  if (POPOUT_STOCK) openStockTab(POPOUT_STOCK, URL_PARAMS.get("name") || "", CONFIG.charts[0].indicators);
+  tick();                   // first load of every page (active page first)
+  startPolling();
+  startStream();            // live websocket ticks (SSE); ltp poll is the fallback
+  startLtp();
+  startCircuits();
+  startLeverage();
+  startTimers();
+  startSessionTimer();
+}
+boot();

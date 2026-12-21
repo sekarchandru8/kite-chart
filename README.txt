@@ -1,0 +1,185 @@
+Kite 2x2 Charts — Kite-own version — Debian 13, Python + Rust
+=============================================================
+
+Same app and layout as kitechartv7, but every stock list comes from Zerodha
+Kite's own data. Nothing is read from the nseindia.com website, and there is no
+hidden browser window.
+
+Open the app:  double-click "Kite Chart (Kite own)" (Kite Chart.desktop, in this folder)
+
+On the first double-click a terminal window opens and installs everything the
+app needs, compiles the Rust core, then opens the app. Later double-clicks open
+the app directly. Setup runs again automatically when requirements.txt or any
+Rust source changes.
+(This folder already has its own .venv with the Rust core built, so it opens
+straight away.)
+
+Tabs (left to right)
+  Floorplan              a map of the whole project: what is connected to what,
+                         green = working, red = broken (hover a line for why).
+                         The checks run inside the app each time the tab opens
+                         (live session, tick websocket, routes, Rust module);
+                         ↻ Re-check runs them again. Hide / show it from Tabs ▾.
+  Top Gainers            the 4 biggest % gainers vs the previous close
+  Top Losers             the 4 biggest % losers vs the previous close
+  Active Stock Gainers   most active stocks (by volume and by traded value),
+                         the 4 biggest % gainers among them
+  Active Stock Losers    the same most-active pool, the 4 biggest % losers
+  Static                 your own symbols (search box), unchanged
+  Watchlist              your saved stocks, unchanged
+  Every tab can be popped out (⧉) or hidden (Tabs ▾), as before.
+
+How the lists are built (all from Kite Connect)
+  1. Kite's instrument list gives every NSE equity (EQ series; BE/SM/GB...
+     series and ETFs are left out).
+  2. One Kite quote sweep of the universe, 500 stocks per call, spaced to Kite's
+     1-quote-call-per-second limit: about 6 calls (~6 s) for all NSE, 1 call for
+     F&O. The sweep is reused for 20 s while the market is open (5 min when it's
+     closed), and refreshed in the background, so the 30 s page refresh doesn't
+     wait for it.
+  3. Rust (kitecore.Market) ranks the sweep:
+       Top Gainers / Losers  % change vs previous close, filtered by your Min ₹ /
+                             Max ₹ and Min Vol
+       Most active           the 20 highest-volume and the 20 highest-traded-value
+                             stocks of the universe, then your Min ₹ / Max ₹, then
+                             the biggest % gainers / losers
+  4. As before, each list then goes through the MIS-leverage check (and the
+     Leverage filter when it's on): a stock without MIS leverage is skipped and
+     the next one moves up.
+
+  Universe (toolbar, next to Min ₹)
+    All NSE      every NSE equity in Kite's instrument list (default)
+    F&O stocks   only stocks with futures, from Kite's NFO instrument list
+                 (like the "F&O stocks" universe in Kite's own screener)
+
+  The status bar shows the source and the market breadth, e.g.
+    "Lists: Kite · All NSE · 2,312 stocks · ▲1,204 ▼1,031"
+  Before 09:15 (or on holidays) the lists show the last trading session; the
+  bar then shows "session YYYY-MM-DD".
+
+  The lists need a Kite login (they are built from your Kite session).
+
+What was removed compared with kitechartv7
+  - the hidden NSE browser window and every nseindia.com request
+  - "Volume Gainers" (NSE's volume-spurts list); "Top Gainers" takes its place,
+    and the new "Top Losers" tab is added
+  - Rust nse.rs (NSE field-name parsing), replaced by kitelists.rs
+
+How Python and Rust split the work
+  Python (app/kitechart/)   everything that talks to the outside world:
+                            Flask API + web UI (templates/, static/), Kite Connect login/quotes/
+                            historical data, KiteTicker websocket (live ticks),
+                            pywebview window, config.json
+  Rust   (kitecore/)        the data crunching:
+      kitelists.rs    Kite quote sweep -> top gainers / losers / most active,
+                      market breadth; F&O stock list from Kite's NFO dump
+      leverage.rs     MIS-leverage filter (every chart page)
+      instruments.rs  Kite instrument map, page-2 symbol search, company names
+      candles.rs      Kite bars -> chart series, week/month resampling, shared cache
+      brokerage.rs    "Zerodha Brokerage" window: charges + net P&L
+      ticks.rs        KiteTicker binary tick frames
+      procmem.rs      top-bar RAM meter
+  + orjson (a Rust JSON library) for every JSON reply and config.json.
+
+Folders and files
+  Kite Chart.desktop      double-click launcher (calls launcher/KiteChart.sh)
+  README.txt              this file
+  app/
+    kitedesktop.py        starts the app (the launcher runs this)
+    kitechart/            the Python side, one file per job:
+      store.py              data/config.json: settings + Kite login, owner-only
+      kite.py               Kite Connect: login, quotes, candles, market lists
+      ticker.py             live ticks (KiteTicker websocket -> the page)
+      web.py                Flask: request guard, page files, every /api route
+      floorplan.py          the Floorplan tab
+      desktop.py            the app window (pywebview)
+    templates/            the HTML pages: index.html (main window),
+                          floorplan.html, brokerage.html
+    static/style.css      the page's stylesheet
+    static/vendor/        the chart library (lightweight-charts 4.1.3, a local
+                          copy, Apache-2.0: see its LICENSE file there), so the
+                          charts draw without the internet
+    static/js/            the page's script, loaded in this order (plain
+                          scripts sharing one global scope; see JS_FILES in
+                          kitechart/web.py):
+      core.js               page state, helpers, market clock, connection bar
+      indicators.js         indicator math (SMA, VWAP, volume profile, FVG, OB)
+      chart-panel.js        ChartPanel: one chart with its toolbar and overlays
+      session.js            saving settings, login, 8 h session countdown
+      sync.js               polling, the lists, live ticks
+      toolbar.js            filters, leverage filter, amount -> qty, API keys
+      tabs.js               pages, tabs, popouts, stock tabs, accounts
+      watchlist.js          the Watchlist page
+      boot.js               RAM meter and boot(), which starts the page
+                          A new script file goes in JS_FILES and in
+                          templates/index.html, in the same place.
+    tests/                Python tests (see "Run the Python tests" below)
+    requirements.txt      Python libraries the app needs, exact versions (==)
+  kitecore/               the Rust core, built into .venv as the `kitecore` module
+    Cargo.toml, Cargo.lock, pyproject.toml
+    src/*.rs              kitelists, leverage, instruments, candles, brokerage, ...
+  launcher/
+    KiteChart.sh          installs libraries + builds Rust if needed, then runs the app
+    icon.png              launcher icon
+  data/
+    config.json           your settings and Kite API key / User ID (created on
+                          first run; owner-only). The API secret, password and
+                          access token are NOT in here: see "Login secrets".
+    kitechart.log         errors, warnings and logins; look here if something goes
+                          wrong (trimmed to its last 5,000 lines past 2 MB)
+  .venv/                  private Python environment (hidden folder)
+
+Run setup again by hand:   ./launcher/KiteChart.sh --setup
+Rebuild Rust by hand:      PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pip install \
+                               --force-reinstall --no-deps --no-build-isolation ./kitecore
+  (run from this folder; the first rebuild takes about a minute)
+
+Moved or copied this folder? A Python environment can't move: its scripts
+  (pip, activate, ...) keep the old folder's path. The app itself still runs,
+  but rebuild .venv once: delete the .venv folder, then double-click the
+  launcher (or run ./launcher/KiteChart.sh --setup).
+
+Login secrets (API secret, Zerodha password, access token)
+  Kept in the system keyring (KWallet on KDE, else GNOME Keyring), under
+  "Kite Chart (kiteownversion)": encrypted on disk, locked while you're logged
+  out of the desktop. config.json keeps "" in their place. Secrets an older
+  version left in config.json move into the keyring on the next start.
+  The first time, KWallet may ask whether "Python keyring library" may use
+  the wallet: allow it (the app waits up to 2 minutes for an answer).
+  No keyring, or it refuses? The secrets stay in config.json (owner-only) as
+  before, and data/kitechart.log says so. The Floorplan's config.json box
+  shows where they are. To forget them, delete the entries named
+  "Kite Chart (kiteownversion)" in KWallet Manager (or Seahorse); Logout in
+  the app removes only the access token.
+
+Upgrade a Python library: change its version in app/requirements.txt, run
+  ./launcher/KiteChart.sh --setup, then run the Python tests below.
+
+Run the Rust tests:        cd kitecore && cargo test
+  56 tests: top gainers / losers / most-active ranking and filters, market
+  breadth, F&O list, MIS-leverage filter, brokerage + P&L (expected figures
+  worked out by hand from Zerodha's rate card), Kite candle parsing, week /
+  month resampling, the candle cache, live tick frames, the instrument map,
+  symbol search, ETF detection and the Python-matching rounding.
+  They run the Python-facing functions in an embedded Python, so they need
+  libpython3-dev (apt). Run them after any change in kitecore/src, and after
+  updating Zerodha's rates in brokerage.rs (then fix the tests' figures too).
+
+Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
+  58 tests. test_kitedesktop.py: config.json loading / repair /
+  owner-only saving, the request guard (other websites can't drive the app),
+  login status and the 8 h session, API keys + password saving, the 2FA login
+  flow against a fake Zerodha, settings saving (login details can't be changed
+  through it), the data routes failing cleanly when logged out, the login
+  secrets in the keyring (moving old ones in, never losing one when the
+  keyring is missing, locked, refusing or silent), the local chart library
+  matching its integrity hash, failures being logged, and the Floorplan
+  seeing every route, Python file and script file.
+  test_ticks_vs_kiteconnect.py: the Rust tick parser gives exactly what
+  kiteconnect's own parser gives, on 3,000 random frames (uses the kitecore
+  installed in .venv, so rebuild it first after changing ticks.rs).
+  Safe to run any time: each test uses a temporary config (never
+  data/config.json) and an in-memory stand-in keyring (the real one is
+  never touched), and all network access is blocked.
+
+Uses port 5000 like kitechartv7, so run one of the two at a time.

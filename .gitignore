@@ -1,0 +1,15 @@
+# Your settings, Kite login details and the app log: never in git.
+# (The launcher creates data/ on the first run.)
+data/
+
+# Python environment: rebuilt by ./launcher/KiteChart.sh --setup
+.venv/
+.venv.old/
+__pycache__/
+*.pyc
+
+# Rust build output (rebuilt by the launcher / cargo)
+kitecore/target/
+
+# Leftovers from an interrupted config save
+*.tmp

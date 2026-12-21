@@ -1,0 +1,651 @@
+"""Tests for the Python side (app/kitedesktop.py and app/kitechart/).
+
+Run from the project folder:
+    .venv/bin/python -m unittest discover -s app/tests -v
+
+Every test works on a throw-away config in a temporary folder (never
+data/config.json) and an in-memory stand-in for the system keyring (the real
+one can't even be imported here), and all outgoing network connections are
+blocked, so no test can reach Zerodha or change your real login.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+import shutil
+import socket
+import stat
+import sys
+import tempfile
+import time
+import unittest
+
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, APP_DIR)
+
+
+# ---- no network: blocked before the app is imported -------------------------
+def _no_network(*_a, **_k):
+    raise OSError("network access is disabled in tests")
+
+
+socket.socket.connect = _no_network
+socket.socket.connect_ex = _no_network
+socket.create_connection = _no_network
+
+# ---- no real keyring: `import keyring` fails from here on -------------------
+sys.modules["keyring"] = None
+
+import kitedesktop  # noqa: E402,F401  (after the network block on purpose; registers every route)
+from kitechart import kite, store, web  # noqa: E402
+
+logging.getLogger("kitechart").setLevel(logging.CRITICAL)
+logging.getLogger("werkzeug").setLevel(logging.CRITICAL)
+
+HOST = {"Host": "127.0.0.1:5000"}
+SAME_ORIGIN = {**HOST, "Origin": "http://127.0.0.1:5000"}
+
+
+class MemoryVault:
+    """Stand-in for the system keyring."""
+
+    def __init__(self, data=None):
+        self.data = dict(data or {})
+        self.fail_get = self.fail_set = False
+        self.calls = 0
+
+    def get(self, field):
+        self.calls += 1
+        if self.fail_get:
+            raise RuntimeError("keyring is locked")
+        return self.data.get(field, "")
+
+    def set(self, field, value):
+        self.calls += 1
+        if self.fail_set:
+            raise RuntimeError("keyring refused")
+        if value:
+            self.data[field] = value
+        else:
+            self.data.pop(field, None)
+
+
+def mode(path: str) -> int:
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+class AppTestCase(unittest.TestCase):
+    """Points the app at a fresh temporary config and a fresh KiteService."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="kitechart-test-")
+        self.cfg_path = os.path.join(self.tmp, "config.json")
+        self._saved = (store.CONFIG_PATH, store.DATA_DIR)
+        store.CONFIG_PATH = self.cfg_path
+        store.DATA_DIR = self.tmp
+        self.vault = MemoryVault()
+        self.use_vault(lambda: self.vault)
+        self._reset_service()
+        self.client = web.app.test_client()
+
+    def tearDown(self):
+        store.CONFIG_PATH, store.DATA_DIR = self._saved
+        self.use_vault(lambda: (_ for _ in ()).throw(ImportError("no keyring in tests")))
+        self._reset_service()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    @staticmethod
+    def use_vault(factory):
+        """A fresh, unopened secrets store that will open `factory()`."""
+        store._VAULT_FACTORY = factory
+        store._vault, store._vault_state, store._secrets, store._rewrite_needed = None, "unopened", {}, False
+
+    @staticmethod
+    def _reset_service():
+        # The one KiteService every module shares: wipe it (and any test
+        # stand-ins set on it) back to a newly created state.
+        kite.service.__dict__.clear()
+        kite.service.__init__()
+
+    # helpers
+    def write_raw(self, text: str) -> None:
+        with open(self.cfg_path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def write_cfg(self, data: dict) -> None:
+        self.write_raw(json.dumps(data))
+
+    def file_json(self) -> dict:
+        """config.json exactly as on disk."""
+        with open(self.cfg_path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def saved(self) -> dict:
+        """What the app has stored: config.json, with the login secrets from
+        wherever they are kept (the keyring, or the file without one)."""
+        data = self.file_json()
+        k = data.setdefault("kite", {})
+        for f in store.SECRET_FIELDS:
+            k[f] = k.get(f) or self.vault.data.get(f, "")
+        return data
+
+    def logged_in(self, token_age: float = 60.0, **kite) -> None:
+        """A saved config with keys, credentials and a token `token_age` s old."""
+        self.write_cfg({"kite": {"api_key": "key1", "api_secret": "sec1", "user_id": "AB1234",
+                                 "password": "pw", "access_token": "tok",
+                                 "access_token_time": time.time() - token_age, **kite}})
+
+    def post(self, path: str, body=None, headers=None):
+        return self.client.post(path, json=body if body is not None else {}, headers=headers or SAME_ORIGIN)
+
+
+# =============================================================================
+# config.json: loading, repairing, saving
+# =============================================================================
+class ConfigStoreTests(AppTestCase):
+    def test_missing_file_is_created_from_defaults_owner_only(self):
+        cfg = store.load()
+        self.assertTrue(os.path.exists(self.cfg_path))
+        self.assertEqual(mode(self.cfg_path), 0o600)
+        self.assertEqual(cfg["kite"]["api_key"], "")
+        self.assertEqual(cfg["active_page"], 1)
+
+    def test_corrupt_or_wrong_type_file_falls_back_to_defaults(self):
+        for text in ("{not json", "[1, 2, 3]", ""):
+            with self.subTest(text=text):
+                self.write_raw(text)
+                cfg = store.load()
+                self.assertEqual(cfg["nse"]["max_price"], 100000)
+                self.assertEqual(len(cfg["charts"]), 4)
+
+    def test_python_only_json_is_still_read(self):
+        # orjson rejects NaN; the json fallback accepts it, as the old app did
+        self.write_raw('{"nse": {"min_price": NaN}}')
+        self.assertTrue(math.isnan(store.load()["nse"]["min_price"]))
+
+    def test_saved_values_kept_and_missing_keys_filled(self):
+        self.write_cfg({"nse": {"min_price": 400}, "kite": {"api_key": "abc"}})
+        cfg = store.load()
+        self.assertEqual(cfg["nse"]["min_price"], 400)
+        self.assertEqual(cfg["nse"]["max_price"], 100000)      # from defaults
+        self.assertEqual(cfg["kite"]["api_key"], "abc")
+        self.assertEqual(cfg["kite"]["access_token"], "")      # from defaults
+
+    def test_invalid_values_are_repaired(self):
+        self.write_cfg({
+            "active_page": 9, "default_tf": "2hour", "plan_hidden": "yes",
+            "nse": {"universe": "bse"},
+            "hidden_tabs": [3, 3, 9, "a"],
+            "locked_charts": [], "kite": {"access_token_date": "2026-01-01"},
+        })
+        cfg = store.load()
+        self.assertEqual(cfg["active_page"], 1)
+        self.assertEqual(cfg["default_tf"], "5minute")
+        self.assertIs(cfg["plan_hidden"], False)
+        self.assertEqual(cfg["nse"]["universe"], "all")
+        self.assertEqual(cfg["hidden_tabs"], [3])
+        self.assertNotIn("locked_charts", cfg)
+        self.assertNotIn("access_token_date", cfg["kite"])
+
+    def test_hiding_every_tab_is_undone(self):
+        self.write_cfg({"hidden_tabs": [1, 2, 3, 4, 5, 6]})
+        self.assertEqual(store.load()["hidden_tabs"], [])
+
+    def test_every_page_has_exactly_four_chart_slots(self):
+        self.write_cfg({"charts": [{"symbol": "INFY"}, {"symbol": "TCS"}],
+                        "manual_charts": [{"symbol": str(i)} for i in range(6)]})
+        cfg = store.load()
+        for key in store.CHART_KEYS:
+            self.assertEqual(len(cfg[key]), 4, key)
+        self.assertEqual([c["symbol"] for c in cfg["charts"]], ["INFY", "TCS", "", ""])
+        self.assertEqual([c["symbol"] for c in cfg["manual_charts"]], ["0", "1", "2", "3"])
+
+    def test_watchlist_is_cleaned(self):
+        self.write_cfg({"watchlist": [
+            {"symbol": "INFY", "name": "Infosys"}, {"symbol": "INFY", "name": "dupe"},
+            {"symbol": "  "}, "junk", None, {"symbol": "X" * 60, "name": "N" * 200},
+        ]})
+        wl = store.load()["watchlist"]
+        self.assertEqual(wl[0], {"symbol": "INFY", "name": "Infosys"})
+        self.assertEqual(len(wl), 2)
+        self.assertEqual((len(wl[1]["symbol"]), len(wl[1]["name"])), (40, 120))
+
+    def test_save_is_owner_only_even_over_a_loose_leftover_temp_file(self):
+        tmp = self.cfg_path + ".tmp"
+        with open(tmp, "w") as f:
+            f.write("old")
+        os.chmod(tmp, 0o666)
+        store.update(lambda c: c["nse"].update(min_price=123))
+        self.assertEqual(mode(self.cfg_path), 0o600)
+        self.assertFalse(os.path.exists(tmp))
+        self.assertEqual(self.saved()["nse"]["min_price"], 123)
+
+    def test_startup_tightens_files_saved_by_older_versions(self):
+        self.write_cfg({})
+        os.chmod(self.cfg_path, 0o664)
+        os.chmod(self.tmp, 0o775)
+        store._lock_down_data_dir()
+        self.assertEqual(mode(self.cfg_path), 0o600)
+        self.assertEqual(mode(self.tmp), 0o700)
+
+
+# =============================================================================
+# Request guard: only the app's own pages may drive the backend
+# =============================================================================
+class RequestGuardTests(AppTestCase):
+    def test_own_addresses_are_served(self):
+        for host in ("127.0.0.1:5000", "localhost:5000", "127.0.0.1"):
+            with self.subTest(host=host):
+                self.assertEqual(self.client.get("/", headers={"Host": host}).status_code, 200)
+
+    def test_foreign_host_is_refused(self):
+        # DNS rebinding: an attacker's domain pointed at 127.0.0.1
+        r = self.client.get("/api/config", headers={"Host": "evil.example:5000"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_plain_text_post_from_a_website_does_nothing(self):
+        self.logged_in()
+        r = self.client.post("/api/logout", data="{}",
+                             headers={**HOST, "Content-Type": "text/plain", "Origin": "https://evil.example"})
+        self.assertEqual(r.status_code, 415)
+        self.assertEqual(self.saved()["kite"]["access_token"], "tok", "logout must not have run")
+
+    def test_form_and_empty_posts_are_refused(self):
+        self.logged_in()
+        self.assertEqual(self.client.post("/api/logout", data={"a": "1"}, headers=HOST).status_code, 415)
+        self.assertEqual(self.client.post("/api/logout", headers=HOST).status_code, 415)
+        self.assertEqual(self.saved()["kite"]["access_token"], "tok")
+
+    def test_cross_origin_json_post_cannot_change_keys(self):
+        self.logged_in()
+        for origin in ("https://evil.example", "http://127.0.0.1:8080", "null"):
+            with self.subTest(origin=origin):
+                r = self.post("/api/keys", {"api_key": "attacker", "api_secret": "x"}, {**HOST, "Origin": origin})
+                self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.saved()["kite"]["api_key"], "key1")
+
+    def test_same_origin_json_post_works(self):
+        self.logged_in()
+        self.assertEqual(self.post("/api/logout").status_code, 200)
+        self.assertEqual(self.saved()["kite"]["access_token"], "")
+
+
+# =============================================================================
+# Login state, keys, logout
+# =============================================================================
+class AuthTests(AppTestCase):
+    def test_status_when_nothing_is_saved(self):
+        s = self.client.get("/api/status", headers=HOST).get_json()
+        self.assertEqual((s["has_keys"], s["has_credentials"], s["logged_in"], s["session_expires_at"]),
+                         (False, False, False, 0))
+
+    def test_session_lasts_exactly_eight_hours(self):
+        self.logged_in(token_age=60)
+        s = self.client.get("/api/status", headers=HOST).get_json()
+        self.assertTrue(s["logged_in"])
+        self.assertAlmostEqual(s["session_expires_at"], time.time() - 60 + 8 * 3600, delta=5)
+        self.logged_in(token_age=8 * 3600 + 1)
+        self.assertFalse(self.client.get("/api/status", headers=HOST).get_json()["logged_in"])
+
+    def test_config_never_sends_secret_or_password_to_the_page(self):
+        self.logged_in()
+        k = self.client.get("/api/config", headers=HOST).get_json()["kite"]
+        self.assertNotIn("api_secret", k)
+        self.assertNotIn("password", k)
+        self.assertTrue(k["has_secret"] and k["has_password"])
+        self.assertNotIn("sec1", self.client.get("/api/config", headers=HOST).get_data(as_text=True))
+
+    def test_keys_need_an_api_key_and_a_first_secret(self):
+        self.assertEqual(self.post("/api/keys", {"api_secret": "s"}).status_code, 400)
+        self.assertEqual(self.post("/api/keys", {"api_key": "k"}).status_code, 400)
+        self.assertEqual(self.post("/api/keys", {"api_key": "k", "api_secret": "s"}).status_code, 200)
+        self.assertEqual((self.saved()["kite"]["api_key"], self.saved()["kite"]["api_secret"]), ("k", "s"))
+
+    def test_blank_fields_keep_what_is_saved(self):
+        self.logged_in()
+        self.assertEqual(self.post("/api/keys", {"api_key": "key1"}).status_code, 200)
+        k = self.saved()["kite"]
+        self.assertEqual((k["api_secret"], k["user_id"], k["password"]), ("sec1", "AB1234", "pw"))
+        self.assertEqual(k["access_token"], "tok", "same key: still logged in")
+
+    def test_password_kept_exactly_as_typed(self):
+        self.logged_in()
+        self.post("/api/keys", {"api_key": "key1", "password": " pass word "})
+        self.assertEqual(self.saved()["kite"]["password"], " pass word ")
+
+    def test_new_api_key_or_secret_logs_out(self):
+        for change in ({"api_key": "key2"}, {"api_key": "key1", "api_secret": "sec2"}):
+            with self.subTest(change=change):
+                self.logged_in()
+                self.post("/api/keys", change)
+                self.assertEqual(self.saved()["kite"]["access_token"], "")
+
+    def test_login_needs_saved_credentials_and_a_code(self):
+        r = self.post("/api/login/start")                       # nothing saved
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("API key", r.get_json()["error"])
+        self.write_cfg({"kite": {"api_key": "k", "api_secret": "s"}})   # keys, no credentials
+        r = self.post("/api/login/start")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("User ID and password", r.get_json()["error"])
+        self.logged_in()
+        r = self.post("/api/login", {"twofa": "  "})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("2FA", r.get_json()["error"])
+
+    def test_callback_without_token(self):
+        self.assertEqual(self.client.get("/callback", headers=HOST).status_code, 400)
+
+    def test_logout_clears_the_token(self):
+        self.logged_in()
+        s = self.post("/api/logout").get_json()
+        self.assertFalse(s["logged_in"])
+        self.assertEqual((self.saved()["kite"]["access_token"], self.saved()["kite"]["access_token_time"]), ("", 0))
+
+
+class LoginFlowTests(AppTestCase):
+    """The 2FA login against a fake Zerodha (no network)."""
+
+    class Resp:
+        def __init__(self, url="", location="", body=None):
+            self.url, self.headers, self._body = url, ({"Location": location} if location else {}), body
+
+        def json(self):
+            return self._body
+
+    class Session:
+        def __init__(self, posts=(), gets=()):
+            self.posts, self.gets, self.get_urls = list(posts), list(gets), []
+
+        def post(self, url, data=None, timeout=None):
+            return self.posts.pop(0)
+
+        def get(self, url, allow_redirects=True, timeout=None):
+            self.get_urls.append(url)
+            return self.gets.pop(0)
+
+    def test_request_token_found_in_redirect_chain(self):
+        sess = self.Session(gets=[self.Resp(location="/connect/finish?sess=1"),
+                                  self.Resp(location="http://127.0.0.1:5000/callback?request_token=RT1&action=login")])
+        self.assertEqual(kite.service._grab_request_token(sess, "key1"), "RT1")
+        self.assertIn("api_key=key1", sess.get_urls[0])
+        self.assertEqual(sess.get_urls[1], "https://kite.zerodha.com/connect/finish?sess=1")  # relative -> absolute
+
+    def test_request_token_in_final_url(self):
+        sess = self.Session(gets=[self.Resp(url="https://x/cb?request_token=RT2")])
+        self.assertEqual(kite.service._grab_request_token(sess, "k"), "RT2")
+
+    def test_missing_token_or_redirect_loop_is_reported(self):
+        with self.assertRaisesRegex(kite.KiteError, "redirect URL"):
+            kite.service._grab_request_token(self.Session(gets=[self.Resp(url="https://x/home")]), "k")
+        loop = self.Session(gets=[self.Resp(location="/again") for _ in range(10)])
+        with self.assertRaisesRegex(kite.KiteError, "Too many redirects"):
+            kite.service._grab_request_token(loop, "k")
+
+    def test_wrong_code_keeps_the_started_login_then_right_code_logs_in(self):
+        self.logged_in(access_token="", access_token_time=0)
+        sess = self.Session(
+            posts=[self.Resp(body={"status": "error", "message": "Invalid TOTP"}),
+                   self.Resp(body={"status": "success"})],
+            gets=[self.Resp(location="http://127.0.0.1:5000/callback?request_token=RT9")])
+        step1 = []
+        kite.service._login_step1 = lambda u, p: step1.append((u, p)) or (sess, "req1", "app_code")
+        finished = []
+        kite.service._finish_login = lambda key, secret, rt: finished.append((key, secret, rt))
+
+        r = self.post("/api/login", {"twofa": "111111"})
+        self.assertEqual((r.status_code, r.get_json()["error"]), (400, "Invalid TOTP"))
+        self.assertIsNotNone(kite.service._pending_login, "typing the code again needs no new password step")
+
+        self.assertEqual(self.post("/api/login", {"twofa": "222222"}).status_code, 200)
+        self.assertEqual(step1, [("AB1234", "pw")], "password sent to Zerodha once")
+        self.assertEqual(finished, [("key1", "sec1", "RT9")])
+        self.assertIsNone(kite.service._pending_login)
+
+
+# =============================================================================
+# Saving settings from the page
+# =============================================================================
+class ConfigPatchTests(AppTestCase):
+    def test_only_known_filter_settings_are_saved(self):
+        self.post("/api/config", {"nse": {"min_price": 500, "evil": 1}})
+        nse = self.saved()["nse"]
+        self.assertEqual(nse["min_price"], 500)
+        self.assertNotIn("evil", nse)
+
+    def test_login_details_cannot_be_changed_through_settings(self):
+        self.logged_in()
+        self.post("/api/config", {"kite": {"api_key": "x", "access_token": "forged"}, "server": {"port": 1}})
+        cfg = self.saved()
+        self.assertEqual((cfg["kite"]["api_key"], cfg["kite"]["access_token"]), ("key1", "tok"))
+        self.assertEqual(cfg["server"]["port"], 5000)
+
+    def test_chart_changes_merge_into_the_saved_chart(self):
+        self.post("/api/config", {"charts": [{"symbol": "INFY", "indicators": {"sma": {"enabled": False}}}]})
+        c = self.saved()["charts"][0]
+        self.assertEqual(c["symbol"], "INFY")
+        self.assertFalse(c["indicators"]["sma"]["enabled"])
+        self.assertEqual(c["indicators"]["sma"]["periods"], [10, 20, 50, 100, 200])   # kept
+        self.assertTrue(c["indicators"]["vwap"]["enabled"])                           # untouched
+
+    def test_extra_chart_slots_and_bad_values_are_ignored(self):
+        self.post("/api/config", {"charts": [{}] * 4 + [{"symbol": "FIFTH"}], "active_page": 42,
+                                  "default_tf": "nope", "hidden_tabs": [1, 2, 3, 4, 5, 6], "plan_hidden": "x"})
+        cfg = self.saved()
+        self.assertEqual(len(cfg["charts"]), 4)
+        self.assertEqual((cfg["active_page"], cfg["default_tf"], cfg["hidden_tabs"], cfg["plan_hidden"]),
+                         (1, "5minute", [], False))
+
+    def test_valid_page_settings_are_saved(self):
+        self.post("/api/config", {"active_page": 3, "default_tf": "minute", "hidden_tabs": [2], "plan_hidden": True,
+                                  "watchlist": [{"symbol": "TCS", "name": "Tata"}, {"symbol": "TCS"}]})
+        cfg = self.saved()
+        self.assertEqual((cfg["active_page"], cfg["default_tf"], cfg["hidden_tabs"], cfg["plan_hidden"]),
+                         (3, "minute", [2], True))
+        self.assertEqual(cfg["watchlist"], [{"symbol": "TCS", "name": "Tata"}])
+
+
+# =============================================================================
+# Data routes while not logged in (must fail cleanly, never crash)
+# =============================================================================
+class LoggedOutDataTests(AppTestCase):
+    def test_lists_without_keys(self):
+        r = self.client.get("/api/lists", headers=HOST)
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("API key", r.get_json()["error"])
+
+    def test_lists_and_candles_after_the_session_expired(self):
+        self.logged_in(token_age=9 * 3600)
+        r = self.client.get("/api/lists", headers=HOST)
+        self.assertEqual((r.status_code, r.get_json()["code"]), (401, "session_expired"))
+        r = self.client.get("/api/candles?symbol=INFY&interval=5minute", headers=HOST)
+        self.assertEqual((r.status_code, r.get_json()["code"]), (401, "session_expired"))
+
+    def test_candles_need_a_symbol(self):
+        self.assertEqual(self.client.get("/api/candles", headers=HOST).status_code, 400)
+
+    def test_search_box_stays_quiet_when_logged_out(self):
+        self.assertEqual(self.client.get("/api/search?q=", headers=HOST).get_json(), {"results": []})
+        r = self.client.get("/api/search?q=INF", headers=HOST)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()["results"], [])
+
+    def test_frontend_files_are_served(self):
+        page = self.client.get("/", headers=HOST).get_data(as_text=True)
+        # chart library: a local copy (no internet needed) that matches its integrity hash
+        self.assertNotRegex(page, r'<script[^>]+src="https?://')
+        m = re.search(r'<script src="(/static/vendor/[^"]+)"\s+integrity="(sha384-[^"]+)"', page)
+        self.assertIsNotNone(m)
+        lib = self.client.get(m.group(1), headers=HOST)
+        self.assertEqual((lib.status_code, lib.mimetype), (200, "application/javascript"))
+        self.assertEqual("sha384-" + base64.b64encode(hashlib.sha384(lib.data).digest()).decode(), m.group(2))
+        self.assertIn(b"Lightweight Charts", lib.data[:300])
+        # every script file, in load order, with the ?v= fingerprint
+        srcs = re.findall(r'<script src="/static/js/([\w.-]+)\?v=\w+"', page)
+        self.assertEqual(tuple(srcs), web.JS_FILES)
+        for name in web.JS_FILES:
+            with self.subTest(script=name):
+                js = self.client.get(f"/static/js/{name}", headers=HOST)
+                self.assertEqual((js.status_code, js.mimetype), (200, "application/javascript"))
+                self.assertEqual(js.headers["Cache-Control"], "no-store, must-revalidate")
+                self.assertEqual(js.get_data(as_text=True), web.JS_SOURCES[name])
+        self.assertIn("boot();", web.JS_SOURCES["boot.js"])
+        self.assertEqual(self.client.get("/static/app.js", headers=HOST).status_code, 404)  # the old single file
+
+
+class SecretsTests(AppTestCase):
+    """API secret, password and access token live in the system keyring."""
+
+    def test_saved_secrets_go_to_the_keyring_not_the_file(self):
+        self.post("/api/keys", {"api_key": "k", "api_secret": "s", "user_id": "AB1234", "password": "pw"})
+        k = self.file_json()["kite"]
+        self.assertEqual((k["api_key"], k["user_id"]), ("k", "AB1234"))
+        self.assertEqual((k["api_secret"], k["password"], k["access_token"]), ("", "", ""))
+        self.assertEqual(self.vault.data, {"api_secret": "s", "password": "pw"})
+        self.assertEqual(store.load()["kite"]["api_secret"], "s")
+        st = self.client.get("/api/status", headers=HOST).get_json()
+        self.assertTrue(st["has_keys"] and st["has_credentials"])
+        self.assertEqual(store.secrets_where(), "the system keyring")
+
+    def test_secrets_an_older_version_saved_move_into_the_keyring(self):
+        self.logged_in()                      # config.json with all three secrets in it
+        cfg = store.load()
+        self.assertEqual(self.vault.data, {"api_secret": "sec1", "password": "pw", "access_token": "tok"})
+        k = self.file_json()["kite"]
+        self.assertEqual((k["api_secret"], k["password"], k["access_token"]), ("", "", ""))
+        self.assertEqual((k["api_key"], k["user_id"]), ("key1", "AB1234"))
+        self.assertGreater(k["access_token_time"], 0)
+        self.assertEqual(cfg["kite"]["access_token"], "tok")
+        self.assertTrue(self.client.get("/api/status", headers=HOST).get_json()["logged_in"])
+
+    def test_logout_removes_the_token_from_the_keyring(self):
+        self.logged_in()
+        store.load()
+        self.post("/api/logout")
+        self.assertNotIn("access_token", self.vault.data)
+        self.assertEqual(self.vault.data["password"], "pw")
+
+    def test_keyring_is_read_once_then_kept_in_memory(self):
+        self.logged_in()
+        store.load()
+        calls = self.vault.calls
+        for _ in range(20):
+            store.load()
+            self.client.get("/api/status", headers=HOST)
+        self.assertEqual(self.vault.calls, calls)
+
+    def test_without_a_keyring_secrets_stay_in_the_file(self):
+        self.use_vault(lambda: (_ for _ in ()).throw(ImportError("No module named 'keyring'")))
+        with self.assertLogs("kitechart", "WARNING") as logs:
+            self.post("/api/keys", {"api_key": "k", "api_secret": "s", "password": "pw"})
+        self.assertIn("kept in data/config.json", logs.output[0])
+        k = self.file_json()["kite"]
+        self.assertEqual((k["api_secret"], k["password"]), ("s", "pw"))
+        self.assertEqual(mode(self.cfg_path), 0o600)
+        self.assertEqual(store.secrets_where(), "config.json (no keyring)")
+
+    def test_a_refusing_keyring_never_loses_a_secret(self):
+        self.vault.fail_set = True
+        self.logged_in()
+        with self.assertLogs("kitechart", "WARNING"):
+            self.assertEqual(store.load()["kite"]["password"], "pw")
+        self.assertEqual(self.file_json()["kite"]["password"], "pw")   # still in the file
+        self.post("/api/keys", {"api_key": "key1", "password": "new pw"})
+        self.assertEqual(self.file_json()["kite"]["password"], "new pw")
+
+    def test_a_keyring_that_fails_later_never_loses_a_secret(self):
+        self.logged_in()
+        store.load()                          # all three now in the keyring, file blanked
+        self.assertEqual(self.file_json()["kite"]["api_secret"], "")
+        self.vault.fail_set = True            # then it refuses a save
+        with self.assertLogs("kitechart", "WARNING"):
+            self.post("/api/keys", {"api_key": "key1", "password": "new pw"})
+        k = self.file_json()["kite"]          # everything lands in the file instead
+        self.assertEqual((k["password"], k["api_secret"], k["access_token"]), ("new pw", "sec1", "tok"))
+        self.assertEqual(store.load()["kite"]["password"], "new pw")
+
+    def test_a_locked_keyring_falls_back_to_the_file(self):
+        self.vault.fail_get = True
+        self.logged_in()
+        with self.assertLogs("kitechart", "WARNING"):
+            self.assertEqual(store.load()["kite"]["api_secret"], "sec1")
+
+    def test_a_keyring_that_never_answers_times_out(self):
+        import threading
+        never = threading.Event()
+        self.use_vault(lambda: never.wait() or self.vault)
+        old, store.KEYRING_TIMEOUT = store.KEYRING_TIMEOUT, 0.2
+        try:
+            self.logged_in()
+            start = time.monotonic()
+            with self.assertLogs("kitechart", "WARNING") as logs:
+                self.assertEqual(store.load()["kite"]["password"], "pw")
+            self.assertLess(time.monotonic() - start, 5)
+            self.assertIn("did not answer", logs.output[0])
+        finally:
+            store.KEYRING_TIMEOUT = old
+            never.set()
+
+    def test_a_missing_config_file_does_not_wipe_the_keyring(self):
+        self.vault.data = {"api_secret": "s", "password": "pw"}
+        cfg = store.load()                    # no config.json yet: created from defaults
+        self.assertTrue(os.path.exists(self.cfg_path))
+        self.assertEqual(self.vault.data, {"api_secret": "s", "password": "pw"})
+        self.assertEqual(cfg["kite"]["api_secret"], "s")
+
+
+class LoggingTests(AppTestCase):
+    """Failures that used to vanish (`except: pass`) now leave one log line."""
+
+    def test_websocket_errors_are_logged_once_a_minute(self):
+        from kitechart import ticker
+        kite._warn_seen.clear()
+        with self.assertLogs("kitechart", "WARNING") as logs:
+            for _ in range(5):
+                ticker.ticker_hub._on_error(None, 1006, "connection lost")
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("live ticks: websocket error (1006 connection lost)", logs.output[0])
+
+    def test_failed_resubscribe_after_reconnect_is_logged(self):
+        from kitechart import ticker
+        hub = ticker.ticker_hub
+
+        class BrokenSocket:
+            MODE_QUOTE = "quote"
+
+            def subscribe(self, toks):
+                raise ConnectionError("socket gone")
+
+        kite._warn_seen.clear()
+        hub._tokens.add(1)
+        try:
+            with self.assertLogs("kitechart", "WARNING") as logs:
+                hub._on_connect(BrokenSocket(), None)
+        finally:
+            hub._tokens.discard(1)
+        self.assertIn("re-subscribe after connect failed", logs.output[0])
+
+
+class FloorplanTests(AppTestCase):
+    """The Floorplan tab inspects the app itself (its files, routes and scripts),
+    so it is the first thing a file move or rename breaks."""
+
+    def test_floorplan_sees_every_route_file_and_script(self):
+        r = self.client.get("/x/floorplan", headers=HOST)
+        page = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertRegex(page, r"all \d+ routes the page calls are served")
+        self.assertNotIn("the page calls routes the server", page)
+        self.assertRegex(page, r"kitedesktop\.py \+ kitechart/ running \(pid \d+, \d+ lines in \d+ files\)")
+        for name in web.JS_FILES:
+            with self.subTest(script=name):
+                self.assertIn(f"/static/js/{name}", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

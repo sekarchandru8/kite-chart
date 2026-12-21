@@ -1,0 +1,41 @@
+"""Kite 2×2 Charts — Kite-own version (desktop application).
+
+Same app and layout as kitechartv7, but every stock list comes from Zerodha
+Kite itself instead of the nseindia.com website:
+
+  * Top Gainers           (page 1)  biggest % rise vs previous close
+  * Top Losers            (page 6)  biggest % fall vs previous close
+  * Active Stock Gainers  (page 3)  most active (volume + value), top 4 gainers
+  * Active Stock Losers   (page 4)  most active (volume + value), top 4 losers
+  * Static (page 2) and Watchlist (page 5) work as before
+
+The lists are built from one Kite Connect quote sweep of the chosen universe
+(every NSE equity in Kite's instrument list, or only F&O stocks from Kite's
+NFO instruments). There is no NSE website access and no hidden browser window.
+
+The Python side lives in the kitechart/ package (this file only starts it):
+  * kitechart/store.py      JSON config store (data/config.json)
+  * kitechart/kite.py       Kite Connect auth + candles, Kite's own market lists
+                            (KiteService.market / lists, ranked in Rust)
+  * kitechart/ticker.py     KiteTicker websocket -> browser (Server-Sent Events)
+  * kitechart/web.py        Flask backend + routes, serving the HTML/CSS/JS
+                            frontend (app/templates/, app/static/)
+  * kitechart/floorplan.py  the Floorplan tab
+  * kitechart/desktop.py    desktop launcher via pywebview
+
+Python + Rust: all pure data crunching runs in the Rust extension module
+`kitecore` (./kitecore, built with PyO3/maturin by KiteChart.sh): the raw Kite
+quote sweep -> gainers / losers / most-active ranking (kitecore.Market), the
+MIS-leverage filter, the instrument map and symbol search, candle conversion
++ week/month resampling, and the brokerage/P&L report. Python keeps the I/O:
+Flask, Kite Connect, the KiteTicker websocket and the pywebview window.
+
+Install deps + run:  double-click "Kite Chart.desktop" (or ./launcher/KiteChart.sh)
+"""
+
+from kitechart import floorplan  # noqa: F401  (registers the Floorplan routes)
+from kitechart.desktop import main
+from kitechart.web import app  # noqa: F401  (the Flask app, for tests and tools)
+
+if __name__ == "__main__":
+    main()
