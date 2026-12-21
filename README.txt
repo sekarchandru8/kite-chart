@@ -123,7 +123,8 @@ Folders and files
       boot.js               RAM meter and boot(), which starts the page
                           A new script file goes in JS_FILES and in
                           templates/index.html, in the same place.
-    tests/                Python tests (see "Run the Python tests" below)
+    tests/                Python tests, and js/ with the page's JavaScript tests
+                          (see "Run the Python tests" / "Run the JavaScript tests")
     requirements.txt      Python libraries the app needs, exact versions (==)
   kitecore/               the Rust core, built into .venv as the `kitecore` module
     Cargo.toml, Cargo.lock, pyproject.toml
@@ -176,7 +177,8 @@ Run the Rust tests:        cd kitecore && cargo test
   updating Zerodha's rates in brokerage.rs (then fix the tests' figures too).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  58 tests. test_kitedesktop.py: config.json loading / repair /
+  59 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
   login status and the 8 h session, API keys + password saving, the 2FA login
   flow against a fake Zerodha, settings saving (login details can't be changed
@@ -191,5 +193,16 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   Safe to run any time: each test uses a temporary config (never
   data/config.json) and an in-memory stand-in keyring (the real one is
   never touched), and all network access is blocked.
+
+Run the JavaScript tests:  node --test app/tests/js/*.test.js
+  19 tests of the page's scripts, in Node with a stand-in browser (no
+  window, no network, a clock the test sets): indicator maths (SMA, VWAP and
+  its bands, volume profile, FVG, order blocks, day volume / change),
+  number formats, the 09:15-15:30 IST session, ChartPanel's methods all on
+  the class, live ticks (the forming candle, the next bar at the interval
+  boundary, nothing outside the session), the frozen-price check, the qty
+  badge, the legend and the price-axis titles. They also run as part of the
+  Python tests; skipped there if Node.js isn't installed
+  (sudo apt install nodejs).
 
 Uses port 5000 like kitechartv7, so run one of the two at a time.
