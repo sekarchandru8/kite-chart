@@ -215,7 +215,7 @@ fn parse_hist(body: &[u8], rule: Rule) -> Result<Vec<Bar>, String> {
 pub fn kite_candles(py: Python<'_>, body: &Bound<'_, PyBytes>, rule: Option<&str>) -> PyResult<CandleSeries> {
     let rule = rule_of(rule)?;
     let bytes = body.as_bytes();
-    py.allow_threads(|| parse_hist(bytes, rule).map(CandleSeries::new))
+    py.detach(|| parse_hist(bytes, rule).map(CandleSeries::new))
         .map_err(PyValueError::new_err)
 }
 

@@ -171,7 +171,7 @@ impl Market {
     #[pyo3(signature = (bodies=Vec::new()))]
     fn py_new(py: Python<'_>, bodies: Vec<Bound<'_, PyBytes>>) -> PyResult<Self> {
         let slices: Vec<&[u8]> = bodies.iter().map(|b| b.as_bytes()).collect();
-        py.allow_threads(move || -> Result<Market, String> {
+        py.detach(move || -> Result<Market, String> {
             let mut rows = Vec::new();
             for b in slices {
                 rows.extend(parse_quote_body(b)?);
@@ -256,7 +256,7 @@ impl Market {
 #[pyfunction]
 pub fn fno_underlyings<'py>(py: Python<'py>, body: &Bound<'py, PyBytes>) -> PyResult<Vec<String>> {
     let bytes = body.as_bytes();
-    py.allow_threads(|| -> Result<Vec<String>, String> {
+    py.detach(|| -> Result<Vec<String>, String> {
         let mut rd = csv::ReaderBuilder::new().from_reader(bytes);
         let hdr = rd.headers().map_err(|e| e.to_string())?.clone();
         let col = |n: &str| hdr.iter().position(|h| h == n).ok_or(format!("instruments CSV has no {n} column"));
@@ -303,7 +303,7 @@ mod tests {
     }
 
     fn syms(d: &Bound<'_, PyDict>, side: &str) -> Vec<String> {
-        d.get_item(side).unwrap().unwrap().downcast_into::<PyList>().unwrap().iter()
+        d.get_item(side).unwrap().unwrap().cast_into::<PyList>().unwrap().iter()
             .map(|r| r.get_item("symbol").unwrap().extract::<String>().unwrap())
             .collect()
     }

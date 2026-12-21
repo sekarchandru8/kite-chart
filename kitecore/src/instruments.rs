@@ -185,7 +185,7 @@ pub fn instruments_from_csv<'py>(
 ) -> PyResult<(Bound<'py, PyDict>, SymbolIndex)> {
     let bytes = body.as_bytes();
     let (order, map) = py
-        .allow_threads(|| -> Result<_, String> {
+        .detach(|| -> Result<_, String> {
             let rows = parse_instruments_csv(bytes)?;
             let mut order: Vec<String> = Vec::new();
             let mut map: HashMap<String, (i64, bool, String)> = HashMap::new(); // key -> (token, is_eq, name)
@@ -212,7 +212,7 @@ pub fn instruments_from_csv<'py>(
         mapping.set_item(key, token)?;
         entries.push((key[4..].to_string(), name.clone()));
     }
-    let index = py.allow_threads(|| SymbolIndex::new(entries));
+    let index = py.detach(|| SymbolIndex::new(entries));
     Ok((mapping, index))
 }
 

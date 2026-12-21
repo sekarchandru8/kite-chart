@@ -146,7 +146,7 @@ pub fn mem_report<'py>(py: Python<'py>, self_pid: i64, profile_roots: Vec<String
             root
         })
         .collect();
-    let r = py.allow_threads(|| scan(self_pid, &roots));
+    let r = py.detach(|| scan(self_pid, &roots));
     let procs = PyList::empty(py);
     for (pid, name, mb) in &r.procs {
         let d = PyDict::new(py);

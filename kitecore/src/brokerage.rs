@@ -248,7 +248,7 @@ mod tests {
         out.get_item("rows").unwrap().unwrap().extract().unwrap()
     }
     fn brk<'py>(row: &Bound<'py, PyDict>) -> Bound<'py, PyDict> {
-        row.get_item("breakdown").unwrap().unwrap().downcast_into().unwrap()
+        row.get_item("breakdown").unwrap().unwrap().cast_into().unwrap()
     }
 
     #[test]

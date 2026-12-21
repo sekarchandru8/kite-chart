@@ -35,8 +35,8 @@ mod ticks;
 /// interpreter (`cargo test`, see README).
 #[cfg(test)]
 pub(crate) fn with_py<R>(f: impl for<'py> FnOnce(Python<'py>) -> R) -> R {
-    pyo3::prepare_freethreaded_python();
-    Python::with_gil(f)
+    Python::initialize();
+    Python::attach(f)
 }
 
 #[pymodule]

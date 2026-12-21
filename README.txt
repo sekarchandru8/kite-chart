@@ -247,8 +247,8 @@ Check the libraries for known security problems (every month or two):
   Last run 2026-12-22: only autobahn 19.11.2 is flagged. kiteconnect pins that
   exact version, and both advisories (PYSEC-2020-25, CVE-2026-77528) are in
   autobahn's websocket *server*; the app only uses its client, to Zerodha.
-  Rust crates: osv.dev lists pyo3 0.25 (GHSA-36hh-v3qg-5jq4, -chgr-c6px-7xpp:
-  list/tuple .nth() and new_closure, neither used here; fixed in 0.29, a
-  larger upgrade) and chrono as unmaintained (no vulnerability).
+  Rust crates (27, checked on osv.dev): only chrono is listed, as
+  unmaintained (no vulnerability). PyO3, the Rust <-> Python bridge, is on
+  0.30 (moved up from 0.25 in December 2026: same output, same speed).
 
 Uses port 5000 like kitechartv7, so run one of the two at a time.
