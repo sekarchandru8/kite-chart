@@ -198,7 +198,7 @@ Run the Rust tests:        cd kitecore && cargo test
   updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  67 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  71 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
   config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
   login status and the 8 h session, API keys + password saving, the 2FA login
@@ -208,7 +208,9 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   through it), the data routes failing cleanly when logged out, the login
   secrets in the keyring (moving old ones in, never losing one when the
   keyring is missing, locked, refusing or silent), the local chart library
-  matching its integrity hash, failures being logged, and the Floorplan
+  matching its integrity hash, malformed requests answered with a clear
+  error (never a crash) and unexpected ones logged with their traceback,
+  failures being logged, and the Floorplan
   seeing every route, Python file and script file.
   test_ticks_vs_kiteconnect.py: the Rust tick parser gives exactly what
   kiteconnect's own parser gives, on 3,000 random frames (uses the kitecore
@@ -218,13 +220,15 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   never touched), and all network access is blocked.
 
 Run the JavaScript tests:  node --test app/tests/js/*.test.js
-  19 tests of the page's scripts, in Node with a stand-in browser (no
+  23 tests of the page's scripts, in Node with a stand-in browser (no
   window, no network, a clock the test sets): indicator maths (SMA, VWAP and
   its bands, volume profile, FVG, order blocks, day volume / change),
   number formats, the 09:15-15:30 IST session, ChartPanel's methods all on
   the class, live ticks (the forming candle, the next bar at the interval
   boundary, nothing outside the session), the frozen-price check, the qty
-  badge, the legend and the price-axis titles. They also run as part of the
+  badge, the legend and the price-axis titles, and failed requests (a logout
+  that didn't go through, a settings save that failed, a saved view the
+  chart can't show). They also run as part of the
   Python tests; skipped there if Node.js isn't installed
   (sudo apt install nodejs).
 

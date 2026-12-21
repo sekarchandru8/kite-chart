@@ -80,11 +80,10 @@ pub fn brokerage_report<'py>(py: Python<'py>, trades: Vec<Bound<'py, PyDict>>) -
             opt_str(t.get_item("tradingsymbol")?)?,
             opt_str(t.get_item("product")?)?,
         );
-        if !groups.contains_key(&key) {
-            keys.push(key.clone());
-            groups.insert(key.clone(), (Group::default(), PyDict::new(py)));
-        }
-        let (g, order_idx) = groups.get_mut(&key).unwrap();
+        let (g, order_idx) = groups.entry(key.clone()).or_insert_with(|| {
+            keys.push(key); // first trade of this stock: remember the order seen
+            (Group::default(), PyDict::new(py))
+        });
         // int(t.get("quantity") or 0), float(t.get("average_price") or 0)
         let qty: i64 = match t.get_item("quantity")? {
             Some(v) if v.is_truthy()? => py_int.call1((v,))?.extract()?,

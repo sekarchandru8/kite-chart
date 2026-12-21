@@ -30,7 +30,13 @@ async function saveConfigNow() {
   await postJson("/api/config", body);
   Object.assign(savedJson, sent);
 }
-const persist = debounce(() => saveConfigNow().catch((e) => console.warn("persist failed", e)), 400);
+// A failed save is retried by the next change (what is unsaved is resent); the
+// user is told once per distinct reason, not on every keystroke.
+let saveFailShown = "";
+const persist = debounce(() => saveConfigNow().then(() => { saveFailShown = ""; }).catch((e) => {
+  if (e.message !== saveFailShown) toast("Settings not saved: " + e.message, 5000);
+  saveFailShown = e.message;
+}), 400);
 
 /* ---------------- auth ---------------- */
 async function refreshAuth() {
@@ -109,10 +115,16 @@ async function submitLogin() {
 }
 
 async function doLogout(auto) {
-  try { await postJson("/api/logout", {}); } catch {}
+  try {
+    await postJson("/api/logout", {});
+  } catch (e) {
+    // The 8 h auto-logoff carries on: the server drops an 8 h old session by
+    // itself. A manual logout that didn't reach it has NOT logged out.
+    if (!auto) return toast("Logout failed (" + e.message + ") — still logged in, try again", 5000);
+  }
   loggedIn = false; sessionExpiresAt = 0;
   setConn("off", NOT_CONNECTED);
-  await refreshAuth();
+  try { await refreshAuth(); } catch { /* server unreachable: shown as not connected already */ }
   toast(auto ? "Session expired (8h) — logged off automatically" : "Logged out");
 }
 

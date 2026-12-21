@@ -26,7 +26,7 @@ class JavaScriptTests(unittest.TestCase):
         failed = [line for line in r.stdout.splitlines() if line.startswith("not ok")]
         self.assertEqual(r.returncode, 0, "\n".join(failed) + "\n\n" + r.stdout[-6000:] + r.stderr[-2000:])
         passed = re.search(r"^# pass (\d+)", r.stdout, re.M)
-        self.assertTrue(passed and int(passed.group(1)) >= 19, r.stdout[-2000:])
+        self.assertTrue(passed and int(passed.group(1)) >= 23, r.stdout[-2000:])
 
 
 if __name__ == "__main__":

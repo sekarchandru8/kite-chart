@@ -721,6 +721,73 @@ class FloorplanTests(AppTestCase):
 
 
 # =============================================================================
+# bad requests and unexpected errors: always a JSON answer, never a crash
+# =============================================================================
+class BadInputTests(AppTestCase):
+    def raw_post(self, path: str, data: str):
+        return self.client.post(path, data=data, content_type="application/json", headers=SAME_ORIGIN)
+
+    def test_malformed_bodies_get_a_clear_400_not_a_crash(self):
+        self.logged_in()
+        for data in ("not json", "[1, 2]", "42", "null", '{"api_key": 5, "api_secret": ["x"]}'):
+            with self.subTest(body=data):
+                r = self.raw_post("/api/keys", data)
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["error"], "api_key required")
+                r = self.raw_post("/api/login", data)
+                self.assertEqual(r.status_code, 400)
+                self.assertIn("2FA", r.get_json()["error"])
+        self.assertEqual(store.load()["kite"]["api_key"], "key1")           # nothing was changed
+
+    def test_config_patch_ignores_wrongly_typed_parts(self):
+        before = store.load()
+        r = self.post("/api/config", {
+            "nse": {"min_volume": "lots", "auto_apply": 1, "universe": 7, "lev_value": 5,
+                    "trade_amount": True, "not_a_setting": 1},
+            "charts": "AAAA",                                   # not a list
+            "manual_charts": [{"symbol": "SBIN", "indicators": {"sma": "on", "vwap": {"enabled": False}}}],
+            "watchlist_chart": ["x"],
+        })
+        self.assertEqual(r.status_code, 200)
+        after = store.load()
+        self.assertEqual(after["nse"], {**before["nse"], "lev_value": 5})   # only the number for a number
+        self.assertEqual(after["charts"], before["charts"])
+        ch = after["manual_charts"][0]
+        self.assertEqual(ch["symbol"], "SBIN")
+        self.assertEqual(ch["indicators"]["sma"], before["manual_charts"][0]["indicators"]["sma"])
+        self.assertFalse(ch["indicators"]["vwap"]["enabled"])
+        self.assertEqual(after["watchlist_chart"], before["watchlist_chart"])
+        self.assertEqual(self.raw_post("/api/config", "[]").status_code, 200)   # nothing to apply
+
+    def test_subscribe_takes_only_a_list_of_symbols(self):
+        seen = []
+        orig = web.ticker_hub.set_symbols
+        web.ticker_hub.set_symbols = lambda syms, client="main": seen.append((syms, client))
+        try:
+            self.assertEqual(self.post("/api/subscribe", {"symbols": "SBIN"}).get_json()["count"], 0)
+            self.post("/api/subscribe", {"symbols": ["SBIN", 5, "", None, "TCS"], "client": ["x"]})
+        finally:
+            web.ticker_hub.set_symbols = orig
+        self.assertEqual(seen, [([], "main"), (["SBIN", "TCS"], "main")])
+
+    def test_unexpected_errors_are_logged_and_answered_as_json(self):
+        def broken():
+            raise RuntimeError("disk on fire")
+        kite.service.status = broken
+        with self.assertLogs("kitechart", "ERROR") as logs:
+            r = self.client.get("/api/status", headers=HOST)
+        self.assertEqual(r.status_code, 500)
+        self.assertEqual(r.get_json()["error"], "Internal error (RuntimeError): disk on fire")
+        self.assertIn("GET /api/status failed", logs.output[0])
+        self.assertIn("Traceback", "\n".join(logs.output))
+        r = self.client.get("/api/no-such-route", headers=HOST)
+        self.assertEqual((r.status_code, r.is_json), (404, True))
+        self.assertIn("error", r.get_json())
+        r = self.client.get("/no-such-page", headers=HOST)
+        self.assertEqual(r.status_code, 404)                      # pages keep Flask's own 404
+
+
+# =============================================================================
 # certificate checks on the connections to Zerodha
 # =============================================================================
 class TlsTests(AppTestCase):

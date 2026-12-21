@@ -206,7 +206,7 @@ class TickerHub:
                 self._token_used = ""
 
     # ---- KiteTicker callbacks (run on the ticker's own reactor thread) ---
-    def _on_connect(self, ws, response):
+    def _on_connect(self, ws, _response):
         with self._lock:
             toks = list(self._tokens)
         if toks:

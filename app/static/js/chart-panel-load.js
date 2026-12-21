@@ -47,7 +47,9 @@ ChartPanel._addMethods({
     this._applying = true;
     this._suppressUntil = Date.now() + 700;   // ignore the resulting range events
     if (!goLive && this.state.frozen && this.state.visible_range) {
-      try { this.chart.timeScale().setVisibleRange(this.state.visible_range); } catch {}
+      // A saved range the chart can't show (no bars there any more) throws:
+      // show the live edge instead of leaving the view wherever it was.
+      try { this.chart.timeScale().setVisibleRange(this.state.visible_range); } catch { this._goLive(); }
     } else {
       this._goLive();
     }

@@ -38,7 +38,7 @@ def main() -> None:
     if not _wait_for_port(port):
         raise RuntimeError(f"Backend did not start on port {port}")
 
-    main_win = webview.create_window(
+    webview.create_window(
         "Kite 2×2 Charts — Kite own lists",
         f"http://127.0.0.1:{port}",
         width=1600,

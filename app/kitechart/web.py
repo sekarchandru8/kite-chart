@@ -20,6 +20,7 @@ from flask import Flask, Response, jsonify, redirect, request, stream_with_conte
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 import orjson    # Rust JSON library: every JSON encode/decode in the app
 from flask.json.provider import DefaultJSONProvider
+from werkzeug.exceptions import HTTPException
 from .store import CHART_KEYS, INTERVAL_PLAN, IST, PAGES, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
 from .kite import KiteError, SessionExpired, log, service, warn_throttled
 from .ticker import ticker_hub
@@ -93,6 +94,39 @@ _LOCAL_HOSTNAMES = ("127.0.0.1", "localhost")
 _SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
 
+def _body() -> dict:
+    """The request's JSON object; {} for a missing / malformed body or one that
+    isn't an object (a list, a number...)."""
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+def _text(msg: str, status: int) -> Response:
+    """Plain text, so nothing in it (Zerodha's message, the URL) runs as HTML."""
+    return Response(msg, status=status, mimetype="text/plain")
+
+
+@app.errorhandler(Exception)
+def _unhandled(e: Exception):
+    """Errors a route didn't handle. The page's api() expects JSON with an
+    `error` message, so /api/ and /x/ answer that (not Flask's HTML page);
+    unexpected ones are logged with their traceback, once per request."""
+    is_data = request.path.startswith(("/api/", "/x/"))
+    if isinstance(e, HTTPException):                 # 404, 405, bad request...
+        if not is_data:
+            return e
+        return jsonify({"error": e.description or e.name}), e.code
+    log.exception("%s %s failed", request.method, request.path)
+    msg = f"Internal error ({type(e).__name__}): {e}"
+    return (jsonify({"error": msg}), 500) if is_data else _text(msg, 500)
+
+
+def _str(body: dict, key: str) -> str:
+    """body[key] if it is text, else "" (a number or list where text belongs)."""
+    v = body.get(key)
+    return v if isinstance(v, str) else ""
+
+
 @app.before_request
 def _guard_request():
     hostname = (request.host or "").rsplit(":", 1)[0]
@@ -162,8 +196,8 @@ def api_popout():
     """Open one tab's page (the main window keeps it too), or one stock's
     1m/5m/15m/1D charts, in its own native window. Outside pywebview (plain
     browser) answers ok=False and the frontend falls back to window.open."""
-    body = request.get_json(silent=True) or {}
-    stock = str(body.get("stock") or "").strip()
+    body = _body()
+    stock = _str(body, "stock").strip()
     page = body.get("page")
     if stock:
         if len(stock) > 40:
@@ -241,11 +275,11 @@ def api_status():
 
 @app.post("/api/keys")
 def api_keys():
-    body = request.get_json(force=True) or {}
-    api_key = (body.get("api_key") or "").strip()
-    api_secret = (body.get("api_secret") or "").strip()
-    user_id = (body.get("user_id") or "").strip()
-    password = body.get("password") or ""        # keep as typed (may contain spaces)
+    body = _body()
+    api_key = _str(body, "api_key").strip()
+    api_secret = _str(body, "api_secret").strip()
+    user_id = _str(body, "user_id").strip()
+    password = _str(body, "password")            # keep as typed (may contain spaces)
     cur = load()["kite"]
     if not api_key:
         return jsonify({"error": "api_key required"}), 400
@@ -283,9 +317,8 @@ def api_login_start():
 
 @app.post("/api/login")
 def api_login():
-    body = request.get_json(force=True) or {}
     try:
-        service.auto_login(body.get("twofa", ""))
+        service.auto_login(_str(_body(), "twofa"))
     except KiteError as e:
         return jsonify({"error": str(e)}), 400
     return jsonify(service.status())
@@ -295,11 +328,6 @@ def api_login():
 def api_logout():
     service.logout()
     return jsonify(service.status())
-
-
-def _text(msg: str, status: int) -> Response:
-    """Plain text, so nothing in it (Zerodha's message, the URL) runs as HTML."""
-    return Response(msg, status=status, mimetype="text/plain")
 
 
 @app.get("/login/browser")
@@ -347,13 +375,14 @@ def api_get_config():
 
 @app.post("/api/config")
 def api_patch_config():
-    patch = request.get_json(force=True) or {}
+    patch = _body()
 
     def _mut(c):
-        if "nse" in patch:
-            c["nse"].update({k: v for k, v in patch["nse"].items() if k in c["nse"]})
+        if isinstance(patch.get("nse"), dict):
+            c["nse"].update({k: v for k, v in patch["nse"].items()
+                             if k in c["nse"] and _same_kind(v, c["nse"][k])})
         for key in CHART_KEYS:
-            if key in patch:
+            if isinstance(patch.get(key), list):
                 for i, ch in enumerate(patch[key]):
                     if 0 <= i < len(c[key]) and isinstance(ch, dict):
                         c[key][i] = _merge_chart(c[key][i], ch)
@@ -373,14 +402,26 @@ def api_patch_config():
     return jsonify({"ok": True})
 
 
+def _same_kind(new, old) -> bool:
+    """A toolbar setting keeps its kind: a number stays a number (int or
+    float), a switch true/false, text text. Anything else is ignored."""
+    if isinstance(old, bool) or isinstance(new, bool):
+        return isinstance(old, bool) and isinstance(new, bool)
+    if isinstance(old, (int, float)):
+        return isinstance(new, (int, float))
+    return isinstance(new, type(old))
+
+
 def _merge_chart(base: dict, patch: dict) -> dict:
     out = dict(base)
     for k, v in patch.items():
         if k == "indicators" and isinstance(v, dict):
             merged = dict(base.get("indicators", {}))
             for ind, val in v.items():
+                if not isinstance(val, dict):
+                    continue
                 cur = dict(merged.get(ind, {}))
-                cur.update(val or {})
+                cur.update(val)
                 merged[ind] = cur
             out["indicators"] = merged
         else:
@@ -467,12 +508,10 @@ def api_leverage():
 @app.post("/api/subscribe")
 def api_subscribe():
     """Tell the live websocket which symbols are currently on screen."""
-    body = request.get_json(silent=True) or {}
-    symbols = [s for s in body.get("symbols", []) if s]
-    try:
-        ticker_hub.set_symbols(symbols, str(body.get("client") or "main"))
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 400
+    body = _body()
+    raw = body.get("symbols")
+    symbols = [s for s in raw if isinstance(s, str) and s] if isinstance(raw, list) else []
+    ticker_hub.set_symbols(symbols, _str(body, "client") or "main")
     return jsonify({"ok": True, "count": len(symbols)})
 
 
@@ -635,7 +674,7 @@ def _account_browser_cmd(n):
 
 @app.post("/api/account/open")
 def api_account_open():
-    n = (request.get_json(silent=True) or {}).get("account")
+    n = _body().get("account")
     if n not in ACCOUNTS:
         return jsonify({"ok": False, "error": "Unknown account"}), 400
     name, cmd = _account_browser_cmd(n)

@@ -35,7 +35,7 @@ async function syncClock() {
     const t1 = Date.now() / 1000;
     // Blame half the round trip on the response leg.
     if (j && j.epoch) clockSkew = j.epoch - (t0 + (t1 - t0) / 2);
-  } catch (e) { /* unreachable backend: keep the skew we already had */ }
+  } catch { /* unreachable backend: keep the skew we already had */ }
 }
 // IST wall clock from a true epoch: shift, then read the UTC fields — no reliance
 // on the device's timezone database.
@@ -175,7 +175,7 @@ async function onSessionLost() {
   loggedIn = false; sessionExpiresAt = 0;
   noteCandleOk();
   setConn("off", NOT_CONNECTED);
-  try { await refreshAuth(); } catch {}
+  try { await refreshAuth(); } catch { /* server unreachable: the toast below still says why */ }
   toast("Kite session expired — please log in again", 5000);
 }
 function toast(msg, ms = 1800) {

@@ -6,7 +6,7 @@ function syncDefaultTf() {
   const sel = document.getElementById("defaultTf");
   const def = CONFIG.default_tf;
   const mixed = sel.querySelector("option[value='']");
-  mixed.textContent = `${(TF.find(([k]) => k === def) || [, def])[1]} (mixed)`;
+  mixed.textContent = `${TF.find(([k]) => k === def)?.[1] ?? def} (mixed)`;
   sel.value = mainPanels().every((p) => p.state.interval === def) ? def : "";
 }
 function bindDefaultTf() {
@@ -142,7 +142,7 @@ function setPlanHidden(hide) {
 }
 function setTabHidden(page, hide) {
   const set = new Set(CONFIG.hidden_tabs);
-  hide ? set.add(page) : set.delete(page);
+  if (hide) set.add(page); else set.delete(page);
   if (set.size >= PAGES.length) return applyHiddenTabs();
   CONFIG.hidden_tabs = [...set].sort();
   if (hide && activePage === page)              // move off the tab being hidden

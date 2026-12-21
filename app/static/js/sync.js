@@ -222,7 +222,7 @@ async function syncSubscriptions() {
 
 // Open the Server-Sent Events stream that carries live websocket ticks.
 function startStream() {
-  if (streamES) { try { streamES.close(); } catch {} }
+  streamES?.close();   // EventSource.close() never throws
   streamES = new EventSource(`/api/stream?client=${CLIENT_ID}`);
   streamES.onopen = () => { streamLive = true; };
   streamES.onmessage = (ev) => {

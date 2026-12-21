@@ -262,7 +262,7 @@ class ChartPanel {
     try {
       const w = this.chart?.priceScale("right").width();
       if (w > 0 && q.style.right !== `${w + 8}px`) q.style.right = `${w + 8}px`;
-    } catch {}
+    } catch { /* chart already removed (tab closed): nothing to line up with */ }
     set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
       + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")
       + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`);

@@ -221,7 +221,7 @@ ChartPanel._addMethods({
   },
 
   _drawOverlay() {
-    if (!this._ctx || !this.candles.length) { this._ctx && this._ctx.clearRect(0, 0, this._ow, this._oh); return; }
+    if (!this._ctx || !this.candles.length) { this._ctx?.clearRect(0, 0, this._ow, this._oh); return; }
     const ctx = this._ctx, W = this._ow, H = this._oh;
     ctx.clearRect(0, 0, W, H);
     const ind = this.state.indicators;
