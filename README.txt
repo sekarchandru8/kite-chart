@@ -148,7 +148,10 @@ Folders and files
 Run setup again by hand:   ./launcher/KiteChart.sh --setup
 Rebuild Rust by hand:      PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pip install \
                                --force-reinstall --no-deps --no-build-isolation ./kitecore
-  (run from this folder; the first rebuild takes about a minute)
+  (run from this folder; the first rebuild takes about a minute). This, and
+  cargo test, leave the compiler's working files in kitecore/target (about
+  1 GB): safe to delete any time (rm -rf kitecore/target). The launcher's
+  own builds delete them by themselves.
 
 Moved or copied this folder? A Python environment can't move: its scripts
   (pip, activate, ...) keep the old folder's path. The app itself still runs,

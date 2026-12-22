@@ -90,7 +90,13 @@ do_setup() {
     "$VENV/bin/python" -m pip install -r "$APP_DIR/app/requirements.txt" || return 1
     echo ">> Building the Rust core (kitecore) — the first build takes a minute"
     PATH="$VENV/bin:$PATH" "$VENV/bin/python" -m pip install --force-reinstall --no-deps --no-build-isolation \
-        "$APP_DIR/kitecore" || return 1
+        "$APP_DIR/kitecore"
+    local built=$?
+    # The compiler's working files (kitecore/target, about 1 GB) aren't used
+    # once the module is installed in .venv: delete them, built or not. The
+    # next build starts from scratch (a minute or two instead of seconds).
+    rm -rf "$APP_DIR/kitecore/target"
+    [ "$built" -eq 0 ] || return 1
     echo ">> Checking GTK/WebKit bindings"
     "$VENV/bin/python" -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; import webview, flask, kiteconnect, kitecore" || return 1
     req_hash > "$STAMP"
