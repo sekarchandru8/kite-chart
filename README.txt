@@ -208,7 +208,7 @@ Run the Rust tests:        cd kitecore && cargo test
   updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  127 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  131 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
   config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
   login status and the session (8 h, or Zerodha's 06:00 IST logout if that
@@ -228,7 +228,8 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   Kite: instruments + search, quotes / LTP / circuits and their caches, MIS
   leverage (one basket call, then one by one if it fails), the 1-per-second
   quote pacing, the market sweep and the four lists, candles (paced, cached,
-  refreshed with a one-bar overlap), the raw HTTP layer, the live-tick hub
+  refreshed with a one-bar overlap,
+  monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the live-tick hub
   (several windows, a slow one never blocks the rest) and every data route.
   How much of the code the tests run:  .venv/bin/python tools/coverage_report.py
   (89% of lines and branches; the rest is mostly the window itself and the

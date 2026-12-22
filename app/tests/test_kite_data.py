@@ -127,7 +127,7 @@ class FakeKite:
                             "leverage": 9} for o in orders]}
 
     # candles
-    def historical_series(self, token, from_dt, to_dt, interval, rule):
+    def historical_series(self, token, from_dt, to_dt, interval, rule, pace=None):
         self.calls.append(f"hist:{interval}:{from_dt:%Y-%m-%d %H:%M}")
         import kitecore
         step = {"5minute": 300, "day": 86400}[interval]
@@ -568,6 +568,59 @@ class RawClientTests(unittest.TestCase):
         k = self.client(Reply({"status": "error", "error_type": "InputException", "message": "bad range"}),)
         with self.assertRaisesRegex(kite_ex.InputException, "bad range"):
             k.historical_series(1, datetime(2026, 12, 21), datetime(2026, 12, 21), "day", None)
+
+    def zerodha_days(self, listed=datetime(2000, 1, 1)):
+        """A client whose Zerodha has a bar for every day since `listed`, and
+        like the real one refuses more than 2000 days in one request."""
+        def answer(_method, _url, params, **_kw):
+            start, end = (datetime.strptime(params[k], "%Y-%m-%d %H:%M:%S") for k in ("from", "to"))
+            if end - start > timedelta(days=2000):
+                return Reply({"status": "error", "error_type": "InputException",
+                              "message": "interval exceeds max limit: 2000 days"}, 400)
+            d, bars = max(start.replace(hour=0, minute=0, second=0), listed), []
+            while d <= end:
+                bars.append([d.strftime("%Y-%m-%dT00:00:00+0530"), 10, 12, 8, 11, 1])
+                d += timedelta(days=1)
+            return Reply({"status": "success", "data": {"candles": bars}})
+        k = self.client()
+        k.reqsession.request.side_effect = answer
+        return k
+
+    def test_every_interval_stays_within_zerodhas_range_limit(self):
+        now = datetime(2026, 12, 22, 10, 57, 3)
+        for interval, requests in (("day", 1), ("week", 1), ("month", 2)):
+            with self.subTest(interval=interval):
+                native, lookback = store.INTERVAL_PLAN[interval]
+                k, pace = self.zerodha_days(), mock.Mock()
+                k.historical_series(1, now - lookback, now, native, None if interval == "day" else interval, pace)
+                self.assertEqual(k.reqsession.request.call_count, requests)
+                self.assertEqual(pace.call_count, requests - 1, "each extra request waits its turn")
+
+    def test_monthly_bars_are_whole_across_the_two_requests(self):
+        now = datetime(2026, 12, 22, 10, 57, 3)
+        start = now - store.INTERVAL_PLAN["month"][1]
+        k = self.zerodha_days()
+        bars = json.loads(k.historical_series(1, start, now, "day", "month").json)
+        months = [datetime.fromtimestamp(b["time"], IST).strftime("%Y-%m") for b in bars]
+        self.assertEqual(len(months), (now.year - start.year) * 12 + now.month - start.month + 1)
+        self.assertEqual(months, sorted(set(months)), "each month once, in order")
+        # one unit of volume a day: every day counted once, none lost at the cut
+        self.assertEqual(sum(b["volume"] for b in bars), (now.date() - start.date()).days + 1)
+
+    def test_monthly_bars_of_a_newly_listed_stock(self):
+        now = datetime(2026, 12, 22, 10, 57, 3)
+        k = self.zerodha_days(listed=datetime(2026, 11, 10))       # nothing in the older request
+        bars = json.loads(k.historical_series(1, now - timedelta(days=3990), now, "day", "month").json)
+        self.assertEqual([b["volume"] for b in bars], [21, 22])
+
+    def test_an_error_in_either_monthly_request_is_reported(self):
+        now = datetime(2026, 12, 22, 10, 57, 3)
+        good = Reply({"status": "success", "data": {"candles": [["2017-01-02T00:00:00+0530", 1, 2, 1, 2, 5]]}})
+        bad = Reply({"status": "error", "error_type": "InputException", "message": "bad range"}, 400)
+        odd = Reply({"status": "error", "error_type": "InputException", "message": "bad range"})   # an error sent as 200
+        for replies in ([bad], [good, bad], [odd], [good, odd]):
+            with self.subTest(replies=len(replies)), self.assertRaisesRegex(kite_ex.InputException, "bad range"):
+                self.client(*replies).historical_series(1, now - timedelta(days=3990), now, "day", "month")
 
     def test_a_403_that_means_a_dead_session(self):
         e = kite_ex.PermissionException("Invalid `api_key` or `access_token`.", code=403)

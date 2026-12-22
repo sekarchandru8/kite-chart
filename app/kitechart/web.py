@@ -372,8 +372,8 @@ def callback():
 @app.get("/api/config")
 def api_get_config():
     cfg = load()
-    # Never leak the secret or the login password to the browser.
-    hidden = {"api_secret", "password"}
+    # Never leak the login secrets to the browser (the page needs none of them).
+    hidden = {"api_secret", "password", "access_token"}
     safe = {**cfg, "kite": {k: v for k, v in cfg["kite"].items() if k not in hidden}}
     safe["kite"]["has_secret"] = bool(cfg["kite"]["api_secret"])
     safe["kite"]["has_password"] = bool(cfg["kite"].get("password"))

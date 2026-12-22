@@ -21,7 +21,8 @@ from datetime import timedelta, timezone
 IST = timezone(timedelta(hours=5, minutes=30))
 
 # How far back to fetch per interval, and which native interval to source from.
-# (Kite caps the range per request; these stay within limits.)
+# (Kite caps the range per request; these stay within limits, except month:
+# its day bars take two requests of up to 2000 days, see historical_series.)
 INTERVAL_PLAN = {
     "minute":   ("minute",   timedelta(days=5)),
     "3minute":  ("3minute",  timedelta(days=15)),
@@ -32,7 +33,7 @@ INTERVAL_PLAN = {
     "60minute": ("60minute", timedelta(days=180)),
     "day":      ("day",      timedelta(days=800)),
     "week":     ("day",      timedelta(days=2000)),   # resampled to W
-    "month":    ("day",      timedelta(days=4000)),   # resampled to M
+    "month":    ("day",      timedelta(days=3990)),   # resampled to M
 }
 
 # Project layout:  app/ (kitedesktop.py, kitechart/ = this package, templates/, static/),

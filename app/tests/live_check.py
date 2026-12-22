@@ -6,7 +6,7 @@
 Read-only: no orders, nothing saved. Calls the app's own code paths (the Rust
 parsers included): instruments + search, quotes, circuit limits, MIS
 leverage, the market sweep behind the lists, candles (full, refresh, day,
-week), today's trades + the brokerage report, and the live-tick websocket
+week, month), today's trades + the brokerage report, and the live-tick websocket
 with its certificate check (each tick also decoded by kiteconnect to compare
 with the Rust decoder). Best during market hours (09:15-15:30 IST): outside
 them prices don't move and the websocket may send few ticks."""
@@ -125,10 +125,10 @@ def _():
             f"most active gainers {lists['active_gainers']}")
 
 
-@check("candles (Rust parser): full, refresh, day, week")
+@check("candles (Rust parser): full, refresh, day, week, month")
 def _():
     out = []
-    for iv in ("5minute", "day", "week"):
+    for iv in ("5minute", "day", "week", "month"):
         series, _sent = svc.candles("SBIN", iv)
         bars = json.loads(series.json)
         times = [b["time"] for b in bars]

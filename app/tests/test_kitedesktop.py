@@ -329,6 +329,7 @@ class AuthTests(AppTestCase):
         k = self.client.get("/api/config", headers=HOST).get_json()["kite"]
         self.assertNotIn("api_secret", k)
         self.assertNotIn("password", k)
+        self.assertNotIn("access_token", k)
         self.assertTrue(k["has_secret"] and k["has_password"])
         self.assertNotIn("sec1", self.client.get("/api/config", headers=HOST).get_data(as_text=True))
 

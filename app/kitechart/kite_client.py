@@ -9,7 +9,7 @@ import logging
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Callable
 from urllib.parse import urljoin
 
@@ -122,6 +122,21 @@ class ServiceState:
         def ltp(self, symbols: list[str]) -> dict[str, float]: ...
 
 
+# Kite refuses a longer range of day bars in one historical-data request.
+DAY_BARS_MAX = timedelta(days=2000)
+
+
+def _day_windows(from_dt: datetime, to_dt: datetime) -> list[tuple[datetime, datetime]]:
+    """[from, to] cut into ranges Kite accepts for day bars, oldest first. Cuts
+    fall at midnight, so no day is in two ranges or in none."""
+    out = []
+    while to_dt - from_dt > DAY_BARS_MAX:
+        cut = from_dt.replace(hour=0, minute=0, second=0, microsecond=0) + DAY_BARS_MAX
+        out.append((from_dt, cut - timedelta(seconds=1)))
+        from_dt = cut
+    return [*out, (from_dt, to_dt)]
+
+
 class FastKiteConnect(KiteConnect):
     """KiteConnect whose two bulky downloads skip kiteconnect's Python parsing:
     the raw HTTP body goes straight to Rust. Same URL, headers and error
@@ -156,20 +171,43 @@ class FastKiteConnect(KiteConnect):
         raise kite_ex.DataException(f"Unexpected reply ({r.status_code})")
 
     def historical_series(self, token: int, from_dt: datetime, to_dt: datetime,
-                          interval: str, rule: str | None) -> "kitecore.CandleSeries":
-        """historical_data() + candle conversion (+ week/month resample) in Rust."""
-        fmt = "%Y-%m-%d %H:%M:%S"
-        r = self._get_raw("market.historical", {"instrument_token": token, "interval": interval},
-                          {"from": from_dt.strftime(fmt), "to": to_dt.strftime(fmt),
-                           "interval": interval, "continuous": 0, "oi": 0})
+                          interval: str, rule: str | None,
+                          pace: Callable[[], None] = lambda: None) -> "kitecore.CandleSeries":
+        """historical_data() + candle conversion (+ week/month resample) in Rust.
+        Day bars over more than Kite's 2000 days take several requests, with
+        `pace` called before each one after the first (Kite's rate limit)."""
+        windows = _day_windows(from_dt, to_dt) if interval == "day" else [(from_dt, to_dt)]
+        older: list = []               # bars of every window but the newest
+        for start, end in windows[:-1]:
+            r = self._historical_raw(token, start, end, interval)
+            older += self._raw_candles(r)
+            pace()
+        r = self._historical_raw(token, *windows[-1], interval)
+        body = r.content
+        if older:                      # join before resampling: a month may span the cut
+            body = json.dumps({"status": "success", "data": {"candles": older + self._raw_candles(r)}}).encode()
         try:
-            return kitecore.kite_candles(r.content, rule)
+            return kitecore.kite_candles(body, rule)
         except ValueError:
             pass
-        data = json.loads(r.content)   # odd payload: kiteconnect's parser decides
+        data = json.loads(body)        # odd payload: kiteconnect's parser decides
         if data.get("status") == "error" or data.get("error_type"):
             self._raise_for(r)
         return kitecore.candles_series_obj(self._format_historical(data["data"]), rule)
+
+    def _historical_raw(self, token: int, from_dt: datetime, to_dt: datetime, interval: str):
+        fmt = "%Y-%m-%d %H:%M:%S"
+        return self._get_raw("market.historical", {"instrument_token": token, "interval": interval},
+                             {"from": from_dt.strftime(fmt), "to": to_dt.strftime(fmt),
+                              "interval": interval, "continuous": 0, "oi": 0})
+
+    def _raw_candles(self, r) -> list:
+        """The candle rows of one historical reply; Kite's error if it has none."""
+        try:
+            return json.loads(r.content)["data"]["candles"]
+        except (ValueError, KeyError, TypeError):
+            self._raise_for(r)
+            raise
 
     def instruments_index(self, exchange: str = "NSE"):
         """instruments(exchange) -> ({"NSE:SYM": token}, SymbolIndex), CSV parsed in Rust."""

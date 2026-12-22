@@ -112,6 +112,7 @@ class CandlesMixin(ServiceState):
             # day bars into ISO weeks / calendar months.
             from_dt = datetime.fromtimestamp(from_ts, IST)
             series = self._call("Historical data", kite.historical_series,
-                                token, from_dt, datetime.now(IST), native, rule)
+                                token, from_dt, datetime.now(IST), native, rule,
+                                lambda: self._pacer.wait(urgent))
             store.put(key, series, from_ts, full, time.time(), sent)
             return series, sent
