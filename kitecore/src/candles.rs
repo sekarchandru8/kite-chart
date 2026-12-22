@@ -6,7 +6,6 @@
 //! GIL and without kiteconnect's per-bar `dateutil.parser.parse` (which was
 //! ~40 µs per bar, i.e. ~77 ms for a 5-day 1-minute chart).
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
@@ -55,8 +54,7 @@ fn resample(bars: Vec<Bar>, rule: Rule) -> Result<Vec<Bar>, String> {
     for bar in bars {
         let (y, m, d) = bar.ymd;
         let key = if rule == Rule::Week {
-            let iw = NaiveDate::from_ymd_opt(y, m, d).ok_or("bad date")?.iso_week();
-            (iw.year(), iw.week())
+            iso_week(y, m, d).ok_or("bad date")?
         } else {
             (y, m)
         };
@@ -186,10 +184,112 @@ struct HistResp {
     data: Option<HistData>,
 }
 
-fn parse_kite_ts(s: &str) -> Result<DateTime<FixedOffset>, String> {
-    DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%z")
-        .or_else(|_| DateTime::parse_from_rfc3339(s))
-        .map_err(|e| format!("bad Kite timestamp {s:?}: {e}"))
+// ---- calendar maths ------------------------------------------------------------
+// Only two things are needed: Kite's timestamps -> epoch seconds + their own
+// date, and a date's ISO week. Gregorian calendar, as Python's datetime uses;
+// the tests check both against Python's datetime.
+
+/// Days since 1970-01-01 of a calendar date (H. Hinnant's days_from_civil).
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = i64::from(y) - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400; // 0..=399
+    let m = i64::from(m);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(d) - 1; // 0..=365
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // 0..=146096
+    era * 146_097 + doe - 719_468
+}
+
+/// The calendar year of a day number (the year part of civil_from_days).
+fn year_of_days(z: i64) -> i32 {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153; // March-based month, 0..=11
+    (yoe + era * 400 + i64::from(mp >= 10)) as i32
+}
+
+fn days_in_month(y: i32, m: u32) -> u32 {
+    match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
+        2 => 28,
+        _ => 31,
+    }
+}
+
+fn valid_date(y: i32, m: u32, d: u32) -> bool {
+    (1..=9999).contains(&y) && (1..=12).contains(&m) && d >= 1 && d <= days_in_month(y, m)
+}
+
+/// (ISO year, ISO week) of a date: a Monday-Sunday week belongs to the year
+/// its Thursday falls in. None for an impossible date.
+fn iso_week(y: i32, m: u32, d: u32) -> Option<(i32, u32)> {
+    if !valid_date(y, m, d) {
+        return None;
+    }
+    let days = days_from_civil(y, m, d);
+    let from_monday = (days + 3).rem_euclid(7); // 1970-01-01 was a Thursday
+    let thursday = days - from_monday + 3;
+    let iso_year = year_of_days(thursday);
+    Some((iso_year, ((thursday - days_from_civil(iso_year, 1, 1)) / 7 + 1) as u32))
+}
+
+/// All-digit, non-empty bytes -> their number.
+fn digits(b: &[u8]) -> Option<u32> {
+    if b.is_empty() || b.len() > 4 || !b.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(b.iter().fold(0, |n, c| n * 10 + u32::from(c - b'0')))
+}
+
+/// Kite's timestamp, "2026-11-02T09:15:00+0530" (also accepted: "+05:30",
+/// "Z", fractional seconds, which are dropped) -> (epoch seconds, the date
+/// in the timestamp's own timezone, i.e. IST).
+fn parse_kite_ts(s: &str) -> Result<(i64, (i32, u32, u32)), String> {
+    parse_ts(s.as_bytes()).ok_or_else(|| format!("bad Kite timestamp {s:?}"))
+}
+
+fn parse_ts(b: &[u8]) -> Option<(i64, (i32, u32, u32))> {
+    let num = |i: usize, n: usize| b.get(i..i + n).and_then(digits);
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't' | b' ')
+        || b[13] != b':' || b[16] != b':'
+    {
+        return None;
+    }
+    let (y, mo, d) = (num(0, 4)? as i32, num(5, 2)?, num(8, 2)?);
+    let (h, mi, sec) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
+    if !valid_date(y, mo, d) || h > 23 || mi > 59 || sec > 59 {
+        return None;
+    }
+    let mut zone = &b[19..];
+    if let [b'.', frac @ ..] = zone {
+        let n = frac.iter().take_while(|c| c.is_ascii_digit()).count();
+        if n == 0 {
+            return None;
+        }
+        zone = &frac[n..];
+    }
+    let offset = match zone {
+        [b'Z' | b'z'] => 0,
+        [sign @ (b'+' | b'-'), oh1, oh2, rest @ ..] => {
+            let mins = match rest {
+                [m1, m2] | [b':', m1, m2] => digits(&[*m1, *m2])?,
+                _ => return None,
+            };
+            let hours = digits(&[*oh1, *oh2])?;
+            if hours > 23 || mins > 59 {
+                return None;
+            }
+            let secs = i64::from(hours * 3600 + mins * 60);
+            if *sign == b'-' { -secs } else { secs }
+        }
+        _ => return None,
+    };
+    let local = days_from_civil(y, mo, d) * 86_400 + i64::from(h * 3600 + mi * 60 + sec);
+    Some((local - offset, (y, mo, d)))
 }
 
 fn parse_hist(body: &[u8], rule: Rule) -> Result<Vec<Bar>, String> {
@@ -200,9 +300,9 @@ fn parse_hist(body: &[u8], rule: Rule) -> Result<Vec<Bar>, String> {
     let candles = resp.data.ok_or("no data")?.candles;
     let mut bars = Vec::with_capacity(candles.len());
     for c in candles {
-        let dt = parse_kite_ts(&c.ts)?;
+        let (time, ymd) = parse_kite_ts(&c.ts)?;
         let [open, high, low, close, volume] = c.ohlcv;
-        bars.push(Bar { time: dt.timestamp(), ymd: (dt.year(), dt.month(), dt.day()), open, high, low, close, volume });
+        bars.push(Bar { time, ymd, open, high, low, close, volume });
     }
     resample(bars, rule)
 }
@@ -359,6 +459,63 @@ mod tests {
         assert_eq!(s.json, r#"[{"time":1793591100,"open":1.0,"high":2.0,"low":0.5,"close":1.5,"volume":10.0}]"#);
         assert_eq!(s.last_close(), Some(1.5));
         assert_eq!(CandleSeries::new(vec![]).last_close(), None);
+    }
+
+    // ---- calendar maths, checked against Python's datetime ---------------------
+
+    #[test]
+    fn dates_and_iso_weeks_match_python_for_every_day_1900_to_2100() {
+        let want: Vec<(i32, u32, u32, i64, i32, u32)> = crate::with_py(|py| {
+            let code = c"from datetime import date, timedelta\n\
+                         d0, epoch = date(1900, 1, 1), date(1970, 1, 1)\n\
+                         rows = [(d.year, d.month, d.day, (d - epoch).days, *d.isocalendar()[:2])\n\
+                                 for d in (d0 + timedelta(n) for n in range((date(2100, 12, 31) - d0).days + 1))]";
+            let g = pyo3::types::PyDict::new(py);
+            py.run(code, Some(&g), None).unwrap();
+            g.get_item("rows").unwrap().unwrap().extract().unwrap()
+        });
+        assert_eq!(want.len(), 73_414);
+        for &(y, m, d, days, iy, iw) in &want {
+            assert_eq!(days_from_civil(y, m, d), days, "{y}-{m}-{d}");
+            assert_eq!(iso_week(y, m, d), Some((iy, iw)), "{y}-{m}-{d}");
+        }
+    }
+
+    #[test]
+    fn timestamps_match_python_in_every_format_kite_might_send() {
+        let cases: Vec<(String, i64, i32, u32, u32)> = crate::with_py(|py| {
+            let code = c"import random\n\
+                         from datetime import datetime, timedelta, timezone\n\
+                         rnd, rows = random.Random(7), []\n\
+                         for i in range(5000):\n\
+                         \x20   off = timedelta(minutes=rnd.choice([330, 0, -300, 345, 60, -570, 840]))\n\
+                         \x20   t = datetime(1990, 1, 1, tzinfo=timezone(off)) + timedelta(seconds=rnd.randrange(60 * 365 * 86400))\n\
+                         \x20   h, m = divmod(abs(int(off.total_seconds())) // 60, 60)\n\
+                         \x20   sign = '-' if off < timedelta(0) else '+'\n\
+                         \x20   zone = [f'{sign}{h:02}{m:02}', f'{sign}{h:02}:{m:02}', 'Z' if not off else f'{sign}{h:02}{m:02}'][i % 3]\n\
+                         \x20   frac = '.123456' if i % 7 == 0 else ''\n\
+                         \x20   rows.append((t.strftime('%Y-%m-%dT%H:%M:%S') + frac + zone, int(t.timestamp()), t.year, t.month, t.day))";
+            let g = pyo3::types::PyDict::new(py);
+            py.run(code, Some(&g), None).unwrap();
+            g.get_item("rows").unwrap().unwrap().extract().unwrap()
+        });
+        for (ts, epoch, y, m, d) in &cases {
+            assert_eq!(parse_kite_ts(ts), Ok((*epoch, (*y, *m, *d))), "{ts}");
+        }
+    }
+
+    #[test]
+    fn impossible_timestamps_are_rejected() {
+        for ts in ["2026-02-29T09:15:00+0530", "1900-02-29T09:15:00+0530", "2100-02-29T09:15:00+0530", "2026-13-01T09:15:00+0530", "2026-04-31T09:15:00+0530",
+                   "2026-11-02T24:00:00+0530", "2026-11-02T09:60:00+0530", "2026-11-02T09:15:60+0530",
+                   "2026-11-02T09:15:00", "2026-11-02T09:15:00+05", "2026-11-02T09:15:00+2400",
+                   "2026-11-02T09:15:00.+0530", "2026-11-02 09:15:00 +0530", "2026-1-02T09:15:00+0530",
+                   "+026-11-02T09:15:00+0530", "2026-11-02T09:15:00+0530x", "", "not a date", "2026-11-02T09:15:00+0५30"] {
+            assert!(parse_kite_ts(ts).is_err(), "{ts}");
+        }
+        assert_eq!(parse_kite_ts("2028-02-29T00:00:00+0530").unwrap().1, (2028, 2, 29)); // leap days
+        assert_eq!(parse_kite_ts("2000-02-29T00:00:00+0530").unwrap().1, (2000, 2, 29)); // every 400 years
+        assert_eq!(iso_week(2026, 2, 30), None);
     }
 
     // ---- week / month resampling ----------------------------------------------

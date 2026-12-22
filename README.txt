@@ -196,11 +196,13 @@ Upgrade a Python library: change its version in app/requirements.txt, run
   ./launcher/KiteChart.sh --setup, then run the Python tests below.
 
 Run the Rust tests:        cd kitecore && cargo test
-  57 tests: top gainers / losers / most-active ranking and filters, market
+  60 tests: top gainers / losers / most-active ranking and filters, market
   breadth, F&O list, MIS-leverage filter, brokerage + P&L (expected figures
   worked out by hand from Zerodha's rate card), Kite candle parsing, week /
   month resampling, the candle cache, live tick frames, the instrument map,
-  symbol search, ETF detection and the Python-matching rounding.
+  symbol search, ETF detection, the Python-matching rounding, and the
+  calendar maths (Kite's timestamps, ISO weeks) checked against Python's
+  datetime for every day from 1900 to 2100 and 5,000 random timestamps.
   They run the Python-facing functions in an embedded Python, so they need
   libpython3-dev (apt). Run them after any change in kitecore/src, and after
   updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
@@ -264,10 +266,11 @@ Check the libraries for known security problems: done by itself once a
   notification; ./tools/audit_reminder.sh status shows the last result, and
   .venv/bin/python tools/audit.py runs it by hand.
   Python libraries, Rust crates and the chart library. Last run 2026-12-21:
-  nothing new. Three advisories are known and accepted, with the reasons
-  in tools/audit.py: autobahn 19.11.2 (pinned exactly by kiteconnect; both
-  are in its websocket *server*, the app only uses its client) and chrono
-  (unmaintained, no vulnerability). PyO3, the Rust <-> Python bridge, is on
+  nothing new. Two advisories are known and accepted, with the reasons in
+  tools/audit.py: both in autobahn 19.11.2 (pinned exactly by kiteconnect),
+  and both in its websocket *server*; the app only uses its client. The
+  Rust crates have none (chrono, flagged as unmaintained, was replaced by
+  a few lines of calendar maths in December 2026). PyO3, the Rust <-> Python bridge, is on
   0.30 (moved up from 0.25 in December 2026: same output, same speed).
 
 Checking a change: tools/ (see tools/README.txt) has the code checks

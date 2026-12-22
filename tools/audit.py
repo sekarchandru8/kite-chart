@@ -35,8 +35,6 @@ ACCEPTED = {
     # autobahn's websocket *server*; the app only uses its client, to Zerodha.
     "PYSEC-2020-25": "autobahn: open redirect in its server (app is a client); pinned by kiteconnect",
     "PYSEC-2026-4027": "autobahn: compressed-message size limit in its server (app is a client); pinned by kiteconnect",
-    # chrono: one function (reading Zerodha's candle timestamps). No vulnerability.
-    "RUSTSEC-2026-0543": "chrono is unmaintained (a notice, not a vulnerability)",
 }
 
 
