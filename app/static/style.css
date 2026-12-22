@@ -133,8 +133,8 @@ select option { background: var(--panel2); color: var(--text); }
   background: linear-gradient(90deg, transparent, var(--green), transparent);
   transform: translateX(-100%);
 }
-/* stepped, not linear: ~7 repaints/s instead of 60 for the whole session */
-#connbar.live::after { animation: flow 1.1s steps(8) infinite; }
+/* one step a second: each step repaints the window, all session long */
+#connbar.live::after { animation: flow 4s steps(4) infinite; }
 @keyframes flow { from { transform: translateX(-40%); } to { transform: translateX(360%); } }
 #connbar.live #connlabel { color: var(--green); }
 #connbar.stale::after {
