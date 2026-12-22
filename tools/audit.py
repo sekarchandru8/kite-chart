@@ -6,6 +6,9 @@
   Rust crates        kitecore/Cargo.lock, on osv.dev
   chart library      app/static/vendor/lightweight-charts-*.js, on osv.dev
 
+Exit codes: 0 nothing new, 1 something new, 2 the check couldn't run (no
+internet, a database down): tools/audit_reminder.sh relies on these.
+
 Only package names and versions are sent (to PyPI's / osv.dev's public
 vulnerability databases); nothing about you or the app. Advisories already
 looked at and judged harmless for this app are listed in ACCEPTED below,
@@ -37,6 +40,10 @@ ACCEPTED = {
 }
 
 
+class CheckFailed(Exception):
+    """The audit couldn't be done (as opposed to: it found something)."""
+
+
 def accepted(v: dict) -> str:
     for i in [v["id"], *v.get("aliases", [])]:
         if i in ACCEPTED:
@@ -59,15 +66,14 @@ def osv_get(vid: str) -> dict:
 
 def python_libraries() -> list[tuple[str, str, dict]]:
     if not os.path.exists(TOOL_PY):
-        print("SKIP  Python libraries: run ./tools/setup.sh (installs pip-audit)")
-        return []
+        raise CheckFailed("pip-audit isn't installed: run ./tools/setup.sh")
     r = subprocess.run([TOOL_PY, "-m", "pip_audit", "-r", os.path.join(ROOT, "app", "requirements.txt"),
                         "--no-deps", "--disable-pip", "--progress-spinner", "off", "-s", "osv", "--desc",
                         "-f", "json"], capture_output=True, text=True, timeout=600)
     try:
         deps = json.loads(r.stdout)["dependencies"]
     except (ValueError, KeyError):
-        raise SystemExit(f"pip-audit failed: {(r.stderr or r.stdout).strip()[-500:]}")
+        raise CheckFailed(f"pip-audit failed: {(r.stderr or r.stdout).strip()[-500:]}")
     print(f"      Python libraries: {len(deps)} checked")
     found, seen = [], set()
     for d in deps:
@@ -135,4 +141,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (CheckFailed, OSError, ValueError, subprocess.TimeoutExpired) as e:   # OSError: network
+        print(f"\nCOULDN'T CHECK: {e}")
+        sys.exit(2)

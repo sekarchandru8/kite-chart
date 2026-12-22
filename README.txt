@@ -246,8 +246,10 @@ Check against the real Zerodha:  .venv/bin/python app/tests/live_check.py
   hours. Run it after upgrading kiteconnect or changing how the app talks to
   Zerodha.
 
-Check the libraries for known security problems (every month or two):
-  .venv/bin/python tools/audit.py      (./tools/setup.sh once first)
+Check the libraries for known security problems: done by itself once a
+  month (./tools/audit_reminder.sh, installed 2026-12-21), with a desktop
+  notification; ./tools/audit_reminder.sh status shows the last result, and
+  .venv/bin/python tools/audit.py runs it by hand.
   Python libraries, Rust crates and the chart library. Last run 2026-12-22:
   nothing new. Three advisories are known and accepted, with the reasons
   in tools/audit.py: autobahn 19.11.2 (pinned exactly by kiteconnect; both

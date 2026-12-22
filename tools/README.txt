@@ -11,6 +11,10 @@ Run them from the project folder. Once, first:  ./tools/setup.sh
                            crates and chart library. Every month or two.
                            Advisories already judged harmless are listed in it,
                            with the reason, and don't fail the run
+  tools/audit_reminder.sh  runs audit.py by itself once a month (a systemd user
+                           timer) and shows a desktop notification: a quiet
+                           "nothing new", or an urgent one listing anything
+                           new. install / status / now / remove
   tools/browser_check.py   opens the main window and a popout in a real browser
                            (headless Firefox; --webkit for the app window's
                            engine): JavaScript errors, charts drawn, compared
