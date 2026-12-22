@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "ESLint for tools/lint.py (installed by tools/setup.sh)",
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "15.15.0"
+  }
+}

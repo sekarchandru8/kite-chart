@@ -129,6 +129,8 @@ Folders and files
     tests/                Python tests, and js/ with the page's JavaScript tests
                           (see "Run the Python tests" / "Run the JavaScript tests")
     requirements.txt      Python libraries the app needs, exact versions (==)
+  tools/                  checks for a change (lint, security audit, browser,
+                          CPU profile, Rust benchmark): see tools/README.txt
   kitecore/               the Rust core, built into .venv as the `kitecore` module
     Cargo.toml, Cargo.lock, pyproject.toml
     src/*.rs              kitelists, leverage, instruments, candles, brokerage, ...
@@ -242,13 +244,17 @@ Check against the real Zerodha:  .venv/bin/python app/tests/live_check.py
   Zerodha.
 
 Check the libraries for known security problems (every month or two):
-  python3 -m venv /tmp/audit && /tmp/audit/bin/pip install -q pip-audit
-  /tmp/audit/bin/pip-audit -r app/requirements.txt --no-deps --disable-pip
-  Last run 2026-12-22: only autobahn 19.11.2 is flagged. kiteconnect pins that
-  exact version, and both advisories (PYSEC-2020-25, CVE-2026-77528) are in
-  autobahn's websocket *server*; the app only uses its client, to Zerodha.
-  Rust crates (27, checked on osv.dev): only chrono is listed, as
-  unmaintained (no vulnerability). PyO3, the Rust <-> Python bridge, is on
+  .venv/bin/python tools/audit.py      (./tools/setup.sh once first)
+  Python libraries, Rust crates and the chart library. Last run 2026-12-22:
+  nothing new. Three advisories are known and accepted, with the reasons
+  in tools/audit.py: autobahn 19.11.2 (pinned exactly by kiteconnect; both
+  are in its websocket *server*, the app only uses its client) and chrono
+  (unmaintained, no vulnerability). PyO3, the Rust <-> Python bridge, is on
   0.30 (moved up from 0.25 in December 2026: same output, same speed).
+
+Checking a change: tools/ (see tools/README.txt) has the code checks
+  (lint.py), a real-browser check of the pages (browser_check.py), a CPU
+  profile of a logged-in live run on a fake account (profile.py), and a
+  speed + output check of the Rust core (rust_bench.py).
 
 Uses port 5000 like kitechartv7, so run one of the two at a time.

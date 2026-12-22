@@ -1,0 +1,35 @@
+Tools for checking a change to the app (not part of the app itself)
+
+Run them from the project folder. Once, first:  ./tools/setup.sh
+  (installs pyflakes, vulture, pip-audit and ESLint into tools/.venv and
+  tools/node_modules; both are left out of git, nothing else is touched)
+
+  tools/lint.py            every code check that isn't a test: pyflakes, vulture,
+                           ESLint, node --check, and names / CSS rules / element
+                           IDs / saved settings that nothing uses
+  tools/audit.py           known security problems in the Python libraries, Rust
+                           crates and chart library. Every month or two.
+                           Advisories already judged harmless are listed in it,
+                           with the reason, and don't fail the run
+  tools/browser_check.py   opens the main window and a popout in a real browser
+                           (headless Firefox; --webkit for the app window's
+                           engine): JavaScript errors, charts drawn, compared
+                           with the previous run
+  tools/profile.py         CPU use while logged in and live, on a fake account:
+                           browser CPU, each JavaScript function's time,
+                           requests per minute. Compare a run before and after
+  tools/rust_bench.py      speed + output of the Rust core on real Zerodha
+                           replies: `record` once (logged in), `run --save X`
+                           before and after a Rust change, `compare X Y`
+
+  e.g.  .venv/bin/python tools/lint.py
+
+Safe to run while the app is open: browser_check and profile start their own
+copy of the app's server on a spare port, with a throw-away config, a
+stand-in keyring and the network blocked, so data/config.json, your keyring
+and Zerodha are never touched. Only `rust_bench.py record` (and
+app/tests/live_check.py) talk to Zerodha, read-only. Results are kept in
+data/tools/ (never in git).
+
+Also: app/tests/ (the automated tests, see the main README) and
+app/tests/live_check.py (a read-only check against the real Zerodha).

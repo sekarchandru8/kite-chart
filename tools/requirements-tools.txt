@@ -1,0 +1,4 @@
+# Installed into tools/.venv by tools/setup.sh (not part of the app).
+pyflakes==4.1.0      # Python: unused imports / names, undefined names
+vulture==2.16        # Python: unused functions, variables, code
+pip-audit==2.10.1    # known security problems in app/requirements.txt

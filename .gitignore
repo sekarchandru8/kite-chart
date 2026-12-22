@@ -13,3 +13,7 @@ kitecore/target/
 
 # Leftovers from an interrupted config save
 *.tmp
+
+# Installed by tools/setup.sh
+tools/.venv/
+tools/node_modules/
