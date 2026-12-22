@@ -9,7 +9,7 @@ from datetime import datetime
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from .store import IST
-from .kite_client import KiteError, warn_throttled
+from .kite_client import KiteError, ServiceState, warn_throttled
 
 
 # =============================================================================
@@ -45,7 +45,7 @@ def _market_live(now: datetime | None = None) -> bool:
     return 9 * 60 <= mins <= 15 * 60 + 35
 
 
-class MarketMixin:
+class MarketMixin(ServiceState):
     """KiteService's market-sweep and list methods."""
 
     def _universe_keys(self, universe: str) -> list[str]:
@@ -70,14 +70,15 @@ class MarketMixin:
         universe = universe if universe in UNIVERSES else "all"
         ttl = MARKET_SCAN_TTL if _market_live() else MARKET_CLOSED_TTL
         sc = self._scan
-        age = time.time() - sc[0] if sc and sc[1] == universe else None
-        if age is not None and age < ttl:
-            return sc[2]
-        if age is not None and age < max(MARKET_SCAN_STALE, ttl * 2):
-            if not self._scan_lock.locked():
-                threading.Thread(target=self._rescan_bg, args=(universe,),
-                                 name="market-scan", daemon=True).start()
-            return sc[2]
+        if sc is not None and sc[1] == universe:
+            age = time.time() - sc[0]
+            if age < ttl:
+                return sc[2]
+            if age < max(MARKET_SCAN_STALE, ttl * 2):
+                if not self._scan_lock.locked():
+                    threading.Thread(target=self._rescan_bg, args=(universe,),
+                                     name="market-scan", daemon=True).start()
+                return sc[2]
         with self._scan_lock:
             sc = self._scan
             if sc and sc[1] == universe and time.time() - sc[0] < ttl:
@@ -126,7 +127,8 @@ class MarketMixin:
         top_gainers / top_losers (LTP range + min volume) and active_gainers /
         active_losers (most active by volume and value, LTP range), plus the
         sweep's session date and market breadth."""
-        universe = f.get("universe") if f.get("universe") in UNIVERSES else "all"
+        u = f.get("universe")
+        universe = u if isinstance(u, str) and u in UNIVERSES else "all"
         self._client()               # logged out -> SessionExpired, even with a cached sweep
         mk = self.market(universe)
         lo, hi = f.get("min_price"), f.get("max_price")

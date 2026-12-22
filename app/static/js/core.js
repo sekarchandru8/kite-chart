@@ -115,8 +115,9 @@ let lastSubKey = "";          // last symbol-set sent to /api/subscribe (dedupe)
 let loggedIn = false;
 const NOT_CONNECTED = "Kite: not connected — click Login";
 let sessionExpiresAt = 0;     // epoch seconds; drives the countdown + auto-logoff
+let sessionEnds = "";         // why it ends then: "8h", or "zerodha" (its 06:00 IST logout)
 let sessionTick = null;       // 1s interval updating the countdown
-let autoLoggingOut = false;   // guard so the 8h auto-logoff fires only once
+let autoLoggingOut = false;   // guard so the auto-logoff fires only once
 
 // A page's panels: numbered pages from P, a stock tab's own, none for the
 // Floorplan tab (a string key like a stock tab's, but not in stockTabs).

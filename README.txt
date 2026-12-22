@@ -92,7 +92,8 @@ Folders and files
       store.py              data/config.json: settings + Kite login, owner-only
       kite.py               KiteService, put together from the kite_*.py parts:
       kite_client.py          the app log, error types, FastKiteConnect
-      kite_auth.py            login (User ID + password + 2FA), the 8 h session
+      kite_auth.py            login (User ID + password + 2FA), the session (8 h, or
+                              until Zerodha's 06:00 IST logout if that comes first)
       kite_quotes.py          instruments, symbol search, quotes, circuits, MIS
                               leverage (one gate: Kite's 1 quote call a second)
       kite_market.py          Kite's own lists: top gainers / losers / most active
@@ -118,7 +119,7 @@ Folders and files
       chart-panel-load.js     loading candles, the view (live edge / frozen)
       chart-panel-live.js     live ticks, the live refresh, frozen-price check
       chart-panel-draw.js     indicators, labels, legend, overlay drawing
-      session.js            saving settings, login, 8 h session countdown
+      session.js            saving settings, login, session countdown (8 h / 06:00 IST)
       sync.js               polling, the lists, live ticks
       toolbar.js            filters, leverage filter, amount -> qty, API keys
       tabs.js               pages, tabs, popouts, stock tabs, accounts
@@ -205,11 +206,13 @@ Run the Rust tests:        cd kitecore && cargo test
   updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  71 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  127 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
   config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
-  login status and the 8 h session, API keys + password saving, the 2FA login
-  flow against a fake Zerodha, /callback refusing logins the app didn't start
+  login status and the session (8 h, or Zerodha's 06:00 IST logout if that
+  comes first), API keys + password saving, the whole 2FA login against a
+  fake Zerodha (password, code, token saved in the keyring; each failure
+  explained), /callback refusing logins the app didn't start
   (one-time code: wrong, replayed, expired), certificate checks (a fake
   ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed
   through it), the data routes failing cleanly when logged out, the login
@@ -217,8 +220,17 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   keyring is missing, locked, refusing or silent), the local chart library
   matching its integrity hash, malformed requests answered with a clear
   error (never a crash) and unexpected ones logged with their traceback,
-  failures being logged, and the Floorplan
-  seeing every route, Python file and script file.
+  failures being logged, a clean log (no Flask banner, no colour codes), and
+  the Floorplan seeing every route, Python file and script file.
+  test_kite_data.py: everything that fetches market data, against a fake
+  Kite: instruments + search, quotes / LTP / circuits and their caches, MIS
+  leverage (one basket call, then one by one if it fails), the 1-per-second
+  quote pacing, the market sweep and the four lists, candles (paced, cached,
+  refreshed with a one-bar overlap), the raw HTTP layer, the live-tick hub
+  (several windows, a slow one never blocks the rest) and every data route.
+  How much of the code the tests run:  .venv/bin/python tools/coverage_report.py
+  (89% of lines and branches; the rest is mostly the window itself and the
+  Floorplan's drawing).
   test_ticks_vs_kiteconnect.py: the Rust tick parser gives exactly what
   kiteconnect's own parser gives, on 3,000 random frames (uses the kitecore
   installed in .venv, so rebuild it first after changing ticks.rs).
@@ -227,13 +239,14 @@ Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
   never touched), and all network access is blocked.
 
 Run the JavaScript tests:  node --test app/tests/js/*.test.js
-  23 tests of the page's scripts, in Node with a stand-in browser (no
+  24 tests of the page's scripts, in Node with a stand-in browser (no
   window, no network, a clock the test sets): indicator maths (SMA, VWAP and
   its bands, volume profile, FVG, order blocks, day volume / change),
   number formats, the 09:15-15:30 IST session, ChartPanel's methods all on
   the class, live ticks (the forming candle, the next bar at the interval
   boundary, nothing outside the session), the frozen-price check, the qty
-  badge, the legend and the price-axis titles, and failed requests (a logout
+  badge, the legend and the price-axis titles, the session messages (when
+  and why the login ends), and failed requests (a logout
   that didn't go through, a settings save that failed, a saved view the
   chart can't show). They also run as part of the
   Python tests; skipped there if Node.js isn't installed
@@ -250,7 +263,7 @@ Check the libraries for known security problems: done by itself once a
   month (./tools/audit_reminder.sh, installed 2026-12-21), with a desktop
   notification; ./tools/audit_reminder.sh status shows the last result, and
   .venv/bin/python tools/audit.py runs it by hand.
-  Python libraries, Rust crates and the chart library. Last run 2026-12-22:
+  Python libraries, Rust crates and the chart library. Last run 2026-12-21:
   nothing new. Three advisories are known and accepted, with the reasons
   in tools/audit.py: autobahn 19.11.2 (pinned exactly by kiteconnect; both
   are in its websocket *server*, the app only uses its client) and chrono
@@ -258,7 +271,8 @@ Check the libraries for known security problems: done by itself once a
   0.30 (moved up from 0.25 in December 2026: same output, same speed).
 
 Checking a change: tools/ (see tools/README.txt) has the code checks
-  (lint.py), a real-browser check of the pages (browser_check.py), a CPU
+  (lint.py, including mypy type checking), test coverage
+  (coverage_report.py), a real-browser check of the pages (browser_check.py), a CPU
   profile of a logged-in live run on a fake account (profile.py), and a
   speed + output check of the Rust core (rust_bench.py).
 

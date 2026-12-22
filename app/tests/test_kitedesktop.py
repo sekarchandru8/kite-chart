@@ -25,6 +25,8 @@ import tempfile
 import time
 import subprocess
 import unittest
+from datetime import datetime
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -286,13 +288,41 @@ class AuthTests(AppTestCase):
         self.assertEqual((s["has_keys"], s["has_credentials"], s["logged_in"], s["session_expires_at"]),
                          (False, False, False, 0))
 
-    def test_session_lasts_exactly_eight_hours(self):
+    def test_session_ends_after_8_hours_or_at_zerodhas_6am_logout(self):
+        ist = lambda *t: datetime(*t, tzinfo=store.IST).timestamp()
+        for login, end, why in (
+            (ist(2026, 12, 21, 9, 0), ist(2026, 12, 21, 17, 0), "8h"),        # a day session: 8 h
+            (ist(2026, 12, 21, 6, 30), ist(2026, 12, 21, 14, 30), "8h"),      # just after 06:00
+            (ist(2026, 12, 21, 22, 0), ist(2026, 12, 22, 6, 0), "8h"),        # 8 h lands on 06:00
+            (ist(2026, 12, 21, 23, 0), ist(2026, 12, 22, 6, 0), "zerodha"),   # evening: 7 h
+            (ist(2026, 12, 22, 0, 4), ist(2026, 12, 22, 6, 0), "zerodha"),    # after midnight
+            (ist(2026, 12, 22, 5, 59, 59), ist(2026, 12, 22, 6, 0), "zerodha"),
+            (ist(2026, 12, 22, 6, 0), ist(2026, 12, 22, 14, 0), "8h"),        # at 06:00 itself
+        ):
+            with self.subTest(login=datetime.fromtimestamp(login, store.IST).strftime("%d %H:%M:%S")):
+                self.assertEqual(kite_auth.session_end(login), (end, why))
+
+    def test_status_counts_down_to_the_session_end(self):
         self.logged_in(token_age=60)
         s = self.client.get("/api/status", headers=HOST).get_json()
+        end, why = kite_auth.session_end(time.time() - 60)
         self.assertTrue(s["logged_in"])
-        self.assertAlmostEqual(s["session_expires_at"], time.time() - 60 + 8 * 3600, delta=5)
-        self.logged_in(token_age=8 * 3600 + 1)
-        self.assertFalse(self.client.get("/api/status", headers=HOST).get_json()["logged_in"])
+        self.assertAlmostEqual(s["session_expires_at"], end, delta=5)
+        self.assertEqual(s["session_ends"], why)
+        self.assertNotIn("session_seconds", s)                       # nothing on the page read it
+        self.logged_in(token_age=8 * 3600 + 1)                        # past 8 h: over, whatever the hour
+        s = self.client.get("/api/status", headers=HOST).get_json()
+        self.assertEqual((s["logged_in"], s["session_expires_at"], s["session_ends"]), (False, 0, ""))
+
+    def test_a_login_from_last_night_is_over_after_6am(self):
+        # 23:30 -> 06:30 is only 7 h: the 8 h rule alone would still say logged in.
+        login = datetime(2026, 12, 21, 23, 30, tzinfo=store.IST).timestamp()
+        self.logged_in()
+        store.update(lambda c: c["kite"].update(access_token_time=login))
+        for hours_later, logged_in in ((6.4, True), (6.6, False)):          # 05:54, 06:06
+            with self.subTest(at=hours_later), mock.patch.object(kite_auth.time, "time",
+                                                                 return_value=login + hours_later * 3600):
+                self.assertEqual(self.client.get("/api/status", headers=HOST).get_json()["logged_in"], logged_in)
 
     def test_config_never_sends_secret_or_password_to_the_page(self):
         self.logged_in()
@@ -477,6 +507,87 @@ class LoginFlowTests(AppTestCase):
         self.assertEqual(step1, [("AB1234", "pw")], "password sent to Zerodha once")
         self.assertEqual(finished, [("key1", "sec1", "RT9")])
         self.assertIsNone(kite.service._pending_login)
+
+    def zerodha(self, *posts, gets=(), session=None):
+        """Every step of the app's own login code runs; only Zerodha is fake:
+        its two login pages (posts), the Connect redirects (gets) and the
+        token exchange (generate_session)."""
+        sess = self.Session(posts=posts, gets=gets or [self.Resp(location="http://127.0.0.1:5000/callback?request_token=RT7")])
+        sent = []
+        real_post = sess.post
+        sess.post = lambda url, data=None, timeout=None: sent.append((url, dict(data))) or real_post(url)
+        sess.headers = {}
+        exchanged = []
+
+        def generate_session(this, request_token, api_secret):
+            exchanged.append((this.api_key, request_token, api_secret))
+            if session is None:
+                raise kite.KiteError("Token is invalid or has expired.")
+            return session
+        mock.patch.object(kite_auth.requests, "Session", lambda: sess).start()
+        mock.patch.object(kite.FastKiteConnect, "generate_session", generate_session).start()
+        self.addCleanup(mock.patch.stopall)
+        return sent, exchanged
+
+    def test_the_whole_login_from_password_to_saved_session(self):
+        self.logged_in(access_token="", access_token_time=0)
+        sent, exchanged = self.zerodha(
+            self.Resp(body={"status": "success", "data": {"request_id": "req5", "twofa_type": "app_code"}}),
+            self.Resp(body={"status": "success"}),
+            session={"access_token": "fresh-token"})
+        r = self.post("/api/login/start")                         # Login clicked: password goes now
+        self.assertEqual(r.get_json(), {"twofa_type": "app_code"})
+        self.assertEqual(sent[0], (kite_auth.KITE_LOGIN_URL, {"user_id": "AB1234", "password": "pw"}))
+        r = self.post("/api/login", {"twofa": " 123456 "})        # then the code from the phone
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(sent[1], (kite_auth.KITE_TWOFA_URL, {"user_id": "AB1234", "request_id": "req5",
+                                   "twofa_value": "123456", "twofa_type": "app_code", "skip_session": ""}))
+        self.assertEqual(exchanged, [("key1", "RT7", "sec1")])
+        self.assertTrue(r.get_json()["logged_in"])
+        self.assertEqual(self.saved()["kite"]["access_token"], "fresh-token")
+        self.assertEqual(self.vault.data["access_token"], "fresh-token")     # in the keyring, not the file
+        self.assertEqual(self.file_json()["kite"]["access_token"], "")
+        self.assertAlmostEqual(self.saved()["kite"]["access_token_time"], time.time(), delta=5)
+
+    def test_login_failures_say_what_went_wrong(self):
+        self.logged_in(access_token="", access_token_time=0)
+        self.zerodha(self.Resp(body={"status": "error", "message": "Invalid username or password."}))
+        r = self.post("/api/login/start")
+        self.assertEqual((r.status_code, r.get_json()["error"]), (400, "Invalid username or password."))
+        mock.patch.stopall()
+
+        self.zerodha(self.Resp(body={"status": "success", "data": {"request_id": "r", "twofa_type": "totp"}}),
+                     self.Resp(body={"status": "success"}))        # token exchange refused (session=None)
+        r = self.post("/api/login", {"twofa": "123456"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Login failed: Token is invalid", r.get_json()["error"])
+        self.assertFalse(kite.service.status()["logged_in"])
+        mock.patch.stopall()
+
+        class Down:
+            headers: dict = {}
+
+            def post(self, *a, **k):
+                raise ConnectionError("no route to host")
+        mock.patch.object(kite_auth.requests, "Session", Down).start()
+        r = self.post("/api/login", {"twofa": "123456"})
+        self.assertIn("Could not reach Zerodha login: no route to host", r.get_json()["error"])
+        self.assertIn("Enter your 2FA", self.post("/api/login", {"twofa": "  "}).get_json()["error"])
+        self.write_cfg({"kite": {"api_key": "key1", "api_secret": "sec1"}})
+        self.assertIn("User ID and password", self.post("/api/login/start").get_json()["error"])
+
+    def test_an_expired_token_logs_out_on_the_next_call(self):
+        self.logged_in()
+        from kiteconnect.exceptions import TokenException
+        forbidden = RuntimeError("Invalid `access_token`.")
+        forbidden.code = 403                                   # a 403 that isn't a TokenException
+        for err in (TokenException("Incorrect `api_key` or `access_token`."), forbidden):
+            self.logged_in()
+            with self.assertRaises(kite.SessionExpired):
+                kite.service._call("Quote", mock.Mock(side_effect=err))
+            self.assertFalse(kite.service.status()["logged_in"])
+        with self.assertRaisesRegex(kite.KiteError, "Quote error: timed out"):
+            kite.service._call("Quote", mock.Mock(side_effect=OSError("timed out")))
 
 
 # =============================================================================
@@ -795,6 +906,23 @@ class BadInputTests(AppTestCase):
         self.assertIn("error", r.get_json())
         r = self.client.get("/no-such-page", headers=HOST)
         self.assertEqual(r.status_code, 404)                      # pages keep Flask's own 404
+
+
+# =============================================================================
+# the log the app writes (data/kitechart.log): plain, readable text
+# =============================================================================
+class ServerLogTests(unittest.TestCase):
+    def test_server_starts_quietly_and_logs_plain_text(self):
+        probe = os.path.join(APP_DIR, "tests", "server_probe.py")
+        r = subprocess.run([sys.executable, "-B", probe], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.strip(), "done", r.stderr[-2000:])
+        log_text = r.stderr
+        self.assertRegex(log_text, r"INFO Kite Chart started: http://127\.0\.0\.1:\d+")
+        for noise in ("Serving Flask app", "development server", "Press CTRL+C", "Debug mode"):
+            self.assertNotIn(noise, log_text)
+        self.assertNotIn("\x1b", log_text, "terminal colour codes in the log file")
+        self.assertIn('"GET /api/no-such-route HTTP/1.1" 404', log_text)      # failures are kept
+        self.assertNotIn("/api/status", log_text)                            # routine successes aren't
 
 
 # =============================================================================

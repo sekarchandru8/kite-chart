@@ -39,9 +39,9 @@ FP_STAMP = os.path.join(FP_VENV, ".installed")
 FP_RUST_SRC = os.path.join(APP_ROOT, "kitecore", "src")
 FP_LOG = os.path.join(DATA_DIR, "kitechart.log")
 FP_RUST_ORDER = ("kitelists", "candles", "instruments", "leverage", "ticks", "brokerage", "procmem", "pyfloat")
-_FP_WORD = {FP_OK: "WORKING", FP_FAIL: "BROKEN", FP_IDLE: "NOT USED"}
-_FP_COLOR = {FP_OK: "#1f9d55", FP_FAIL: "#d64545", FP_IDLE: "#9aa3ad"}
-_FP_FILL = {FP_OK: "#eaf7ef", FP_FAIL: "#fdecec", FP_IDLE: "#f1f3f5", None: "#ffffff"}
+_FP_WORD: dict[str | None, str] = {FP_OK: "WORKING", FP_FAIL: "BROKEN", FP_IDLE: "NOT USED"}
+_FP_COLOR: dict[str | None, str] = {FP_OK: "#1f9d55", FP_FAIL: "#d64545", FP_IDLE: "#9aa3ad"}
+_FP_FILL: dict[str | None, str] = {FP_OK: "#eaf7ef", FP_FAIL: "#fdecec", FP_IDLE: "#f1f3f5", None: "#ffffff"}
 _floorplan_lock = threading.Lock()
 
 
@@ -100,7 +100,7 @@ class _FloorplanFacts:
         self.routes: dict[str, set] = {}
         for r in app.url_map.iter_rules():
             if "<" not in r.rule:
-                self.routes.setdefault(r.rule, set()).update(r.methods - {"HEAD", "OPTIONS"})
+                self.routes.setdefault(r.rule, set()).update((r.methods or set()) - {"HEAD", "OPTIONS"})
         ui = INDEX_HTML + APP_JS + BRK_HTML
         self.calls = set(re.findall(r'[`"\'](/(?:api|x)/[A-Za-z0-9_/]+)', ui))
         m = re.search(r'src="/static/vendor/([^"?]+)"\s+integrity="([^"]+)"', INDEX_HTML)
@@ -150,7 +150,7 @@ class _FloorplanFacts:
     def session(self) -> tuple[str, str]:
         if self.status.get("logged_in"):
             left = (self.status.get("session_expires_at", 0) - time.time()) / 3600
-            return FP_OK, f"logged in — {left:.1f} h of the 8 h session left"
+            return FP_OK, f"logged in — {left:.1f} h left (8 h, or until 06:00 IST)"
         if not self.status.get("has_keys"):
             return FP_FAIL, "Kite API key / secret not saved — click API keys"
         return FP_FAIL, "not logged in — click Login"
@@ -426,7 +426,7 @@ FP_NODES = {
                                        ("requests", "requests"), ("twisted", "twisted (live ticks)"),
                                        ("pywebview", "pywebview"), ("gtk", "GTK + WebKit2")])},
     "config": (50, 740, 300, 58, "config.json", "settings · keys · charts", _fp_config),
-    "session": (50, 830, 300, 58, "Kite login session", "access token (8 h)", _fp_session),
+    "session": (50, 830, 300, 58, "Kite login session", "8 h / until 06:00 IST", _fp_session),
     "log": (50, 920, 300, 52, "kitechart.log", "errors · warnings · logins", _fp_log),
     "mainwin": (430, 110, 190, 56, "Main window", "2×2 charts · tabs", None),
     "brkwin": (645, 110, 190, 56, "Brokerage window", "charges + net P&L", None),
@@ -529,14 +529,15 @@ def _floorplan_html() -> str:
     for j, m in enumerate(F.rs_files[:8]):             # module -> kitecore stubs, hidden behind the boxes
         x, y = nodes[f"rs_{m}"][:2]
         sx = x + (40 if j < 4 else 105)
-        svg.append(f'<line x1="{sx}" y1="{y}" x2="{sx}" y2="{ky}" stroke="{_FP_COLOR[node_res[f"rs_{m}"][0]]}" stroke-width="2.5"/>')
+        res = node_res[f"rs_{m}"]                       # every Rust module has a check
+        svg.append(f'<line x1="{sx}" y1="{y}" x2="{sx}" y2="{ky}" stroke="{_FP_COLOR[res[0] if res else FP_IDLE]}" stroke-width="2.5"/>')
     for k, (x, y, w, h, title, sub, _) in nodes.items():
         r = node_res[k]
-        st = r[0] if r else None
-        tip = f"{title}\n{_FP_WORD[st]}: {r[1]}" if r else f"{title}\n{sub}"
-        svg.append(f'<g class="node {st or "plain"}" data-k="n{k}"><title>{esc(tip)}</title>'
-                   f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="{_FP_FILL[st]}" '
-                   f'stroke="{_FP_COLOR.get(st, "#33475b")}"/>'
+        nst = r[0] if r else None                         # None: a plain box without a check
+        tip = f"{title}\n{_FP_WORD[nst]}: {r[1]}" if r else f"{title}\n{sub}"
+        svg.append(f'<g class="node {nst or "plain"}" data-k="n{k}"><title>{esc(tip)}</title>'
+                   f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="{_FP_FILL[nst]}" '
+                   f'stroke="{_FP_COLOR.get(nst, "#33475b")}"/>'
                    f'<text x="{x+12}" y="{y+h/2-(4 if sub else -4)}" class="nt">{esc(title)}</text>')
         if sub:
             room = int((w - 22) / 6.0)

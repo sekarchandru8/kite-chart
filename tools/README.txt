@@ -1,12 +1,18 @@
 Tools for checking a change to the app (not part of the app itself)
 
 Run them from the project folder. Once, first:  ./tools/setup.sh
-  (installs pyflakes, vulture, pip-audit and ESLint into tools/.venv and
+  (installs pyflakes, vulture, mypy, coverage, pip-audit and ESLint into tools/.venv and
   tools/node_modules; both are left out of git, nothing else is touched)
 
   tools/lint.py            every code check that isn't a test: pyflakes, vulture,
-                           ESLint, node --check, and names / CSS rules / element
-                           IDs / saved settings that nothing uses
+                           mypy (types: a wrong argument, a None not handled, a
+                           misspelt attribute), stubtest (kitecore/kitecore.pyi,
+                           the Rust core's types, still matches the compiled
+                           module), ESLint, node --check, and names / CSS rules /
+                           element IDs / saved settings that nothing uses
+  tools/coverage_report.py which lines of app/kitechart the tests run, file by
+                           file. --lines lists the ones they miss, --html
+                           writes a page to data/tools/coverage/
   tools/audit.py           known security problems in the Python libraries, Rust
                            crates and chart library. Every month or two.
                            Advisories already judged harmless are listed in it,

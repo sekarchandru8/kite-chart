@@ -39,7 +39,7 @@ class FastKiteTicker(KiteTicker):
         same checked connection."""
         self._create_connection(self.socket_url, useragent=self._user_agent(),
                                 proxy=proxy, headers={"X-Kite-Version": "3"})
-        tls = tick_tls(urlparse(self.socket_url).hostname) if self.factory.isSecure else None
+        tls = tick_tls(urlparse(self.socket_url).hostname or "") if self.factory.isSecure else None
         connectWS(self.factory, contextFactory=tls, timeout=self.connect_timeout)
         _start_reactor(threaded)
 
@@ -59,10 +59,12 @@ def _start_reactor(threaded: bool) -> None:
             return
         _reactor_started = True
     if threaded:   # signals can only be installed on the main thread
-        threading.Thread(target=reactor.run, kwargs={"installSignalHandlers": False},
+        # (type: ignore: Twisted swaps its reactor in at run time, so the type
+        # checker sees a stand-in; this is how Twisted's own docs start it.)
+        threading.Thread(target=reactor.run, kwargs={"installSignalHandlers": False},  # type: ignore[misc]
                          name="kite-ticker", daemon=True).start()
     else:
-        reactor.run()
+        reactor.run()  # type: ignore[misc]
 
 
 def _sse_ticks(ticks: list[dict]) -> bytes:

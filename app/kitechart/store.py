@@ -303,7 +303,8 @@ def _overlay_secrets(cfg: dict) -> None:
     """Fill cfg["kite"]'s secrets from the keyring, first moving any that
     config.json holds into it. Caller holds _store_lock."""
     global _rewrite_needed
-    if _open_vault() is None:
+    vault = _open_vault()
+    if vault is None:
         return                                   # config.json's values stand
     k = cfg["kite"]
     for f in SECRET_FIELDS:
@@ -311,7 +312,7 @@ def _overlay_secrets(cfg: dict) -> None:
         if in_file:                              # an older version (or a keyring-less run) saved it there
             if in_file != _secrets.get(f, ""):
                 try:
-                    _vault.set(f, in_file)
+                    vault.set(f, in_file)
                 except Exception as e:
                     _vault_off(f"could not save {f} in the keyring ({type(e).__name__}: {e})")
                     return
@@ -321,7 +322,7 @@ def _overlay_secrets(cfg: dict) -> None:
         k[f] = _secrets.get(f, "")
 
 
-def _secrets_to_vault(data: dict) -> dict:
+def _secrets_to_vault(data: dict, vault) -> dict:
     """Save changed secrets in the keyring; return what config.json gets
     (the same, secrets blanked). Never loses one: if the keyring refuses,
     they all go to config.json as before. Caller holds _store_lock."""
@@ -331,7 +332,7 @@ def _secrets_to_vault(data: dict) -> dict:
         v = k.get(f) or ""
         if v != _secrets.get(f, ""):
             try:
-                _vault.set(f, v)
+                vault.set(f, v)
             except Exception as e:
                 _vault_off(f"could not save {f} in the keyring ({type(e).__name__}: {e})")
                 return data
@@ -351,8 +352,9 @@ def load() -> dict:
 
 
 def _write(data: dict) -> None:
-    if _open_vault() is not None:
-        data = _secrets_to_vault(data)
+    vault = _open_vault()
+    if vault is not None:
+        data = _secrets_to_vault(data, vault)
     _write_file(data)
 
 

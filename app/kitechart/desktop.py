@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-import socket
 import threading
-import time
 
+from werkzeug.serving import make_server
+
+from .kite import log
 from .store import _port
 from .web import app
 
@@ -14,29 +15,23 @@ from .web import app
 # =============================================================================
 # Desktop launcher
 # =============================================================================
-def _wait_for_port(port: int, host: str = "127.0.0.1", timeout: float = 20) -> bool:
-    end = time.time() + timeout
-    while time.time() < end:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(0.5)
-            if s.connect_ex((host, port)) == 0:
-                return True
-        time.sleep(0.2)
-    return False
-
-
-def _run_server(port: int) -> None:
-    # threaded=True so the OAuth /callback and API calls are served concurrently;
-    # use_reloader=False because we're inside a thread.
-    app.run(host="127.0.0.1", port=port, debug=False, threaded=True, use_reloader=False)
+def start_server(port: int):
+    """The Flask backend on 127.0.0.1:port, serving in a background thread.
+    make_server opens the port before returning, so the window can load at
+    once (and a port already in use fails here, with a clear error). It's
+    what app.run() uses underneath, without its startup banner and
+    "development server" warning in the log. threaded: the OAuth /callback
+    and API calls are served concurrently."""
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    threading.Thread(target=server.serve_forever, name="kite-http", daemon=True).start()
+    log.info("Kite Chart started: http://127.0.0.1:%d", port)
+    return server
 
 
 def main() -> None:
     import webview
     port = _port()
-    threading.Thread(target=_run_server, args=(port,), daemon=True).start()
-    if not _wait_for_port(port):
-        raise RuntimeError(f"Backend did not start on port {port}")
+    start_server(port)
 
     webview.create_window(
         "Kite 2×2 Charts — Kite own lists",

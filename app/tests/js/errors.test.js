@@ -69,3 +69,20 @@ test("a frozen chart whose saved view can't be shown goes to the live edge", () 
   assert.deepEqual(calls, ["live"]);
   assert.equal(panel._applying, false);
 });
+
+test("the session messages say when and why the login ends", async () => {
+  const p = page();
+  const at = (h, m) => Date.UTC(2026, 11, 21, h, m) / 1000 - 5.5 * 3600;   // h:m IST as epoch seconds
+  p.run(`sessionExpiresAt = ${at(14, 30)}; sessionEnds = "8h"`);
+  assert.equal(p.run("sessionEndText()"), "session until 14:30 IST (8 h)");
+  p.run(`sessionExpiresAt = ${at(6, 0)}; sessionEnds = "zerodha"`);
+  assert.equal(p.run("sessionEndText()"), "until 06:00 IST, when Zerodha ends every login");
+
+  p.ctx.fetch = reply(200, { logged_in: false });
+  p.run("loggedIn = true");
+  await p.run("doLogout(true)");                       // the countdown reached Zerodha's 06:00
+  assert.equal(p.toast(), "Zerodha ends every login at 06:00 IST — logged off automatically");
+  p.run(`loggedIn = true; sessionExpiresAt = ${at(14, 30)}; sessionEnds = "8h"`);
+  await p.run("doLogout(true)");
+  assert.equal(p.toast(), "Session ended (8 h) — logged off automatically");
+});

@@ -1,6 +1,6 @@
 """Shared pieces of the Kite service: the app log (+ warn_throttled), the error
-types, small helpers, and FastKiteConnect (Kite's client with the two bulky
-downloads parsed in Rust)."""
+types, small helpers, FastKiteConnect (Kite's client with the two bulky
+downloads parsed in Rust) and ServiceState (what the service holds)."""
 
 from __future__ import annotations
 
@@ -10,12 +10,16 @@ import sys
 import threading
 import time
 from datetime import datetime
+from typing import TYPE_CHECKING, Any, Callable
 from urllib.parse import urljoin
 
 from kiteconnect import KiteConnect
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from kiteconnect import exceptions as kite_ex
+
+if TYPE_CHECKING:
+    from .kite_candles import _HistPacer
 
 
 # App log (stderr -> data/kitechart.log via launcher/KiteChart.sh). werkzeug's request log
@@ -76,6 +80,46 @@ def _looks_like_bad_token(e: Exception) -> bool:
         return False
     m = str(e).lower()
     return "access_token" in m or "api_key" in m or "session" in m or "token" in m
+
+
+class ServiceState:
+    """What KiteService holds (set in its __init__, kite.py), and the methods
+    its parts call on each other. KiteService is built from four mixins
+    (kite_auth / kite_quotes / kite_market / kite_candles); each inherits
+    this, so a type checker knows the state every one of them uses. Only
+    declarations: nothing here exists when the app runs."""
+
+    _kite: FastKiteConnect | None                     # the logged-in client (one per API key)
+    _instruments: dict[str, int]                      # "NSE:SYMBOL" -> instrument token
+    _instruments_loaded_at: float
+    _search_index: kitecore.SymbolIndex               # Rust: (tradingsymbol, company name)
+    _etfs: set[str]                                   # ETF symbols, kept out of the lists
+    _fno: set[str]                                    # F&O stocks, from Kite's NFO dump
+    _fno_loaded_at: float
+    _circuits: dict[str, tuple[float, dict]]          # symbol -> (fetched_at, limits)
+    _leverage: dict[str, tuple[float, float]]         # symbol -> (fetched_at, MIS leverage)
+    _quote_gate: threading.Lock                       # quote/LTP calls: Kite allows 1 a second
+    _quote_last: float
+    _scan_lock: threading.Lock                        # the market sweep behind pages 1/3/4/6
+    _scan: tuple[float, str, kitecore.Market] | None  # (at, universe, sweep)
+    _pacer: _HistPacer                                # paces historical calls, visible page first
+    _candle_store: kitecore.CandleStore               # Rust: fetched candles, shared by charts
+    _key_locks: dict[str, threading.Lock]
+    _key_locks_lock: threading.Lock
+    _login_lock: threading.Lock
+    # Login begun by the Login button: (at, Zerodha session, user_id, request_id, twofa_type)
+    _pending_login: tuple[float, Any, str, Any, Any] | None
+    _browser_login: tuple[float, str] | None          # login through Zerodha's site: (at, state)
+
+    if TYPE_CHECKING:                                 # defined in one mixin, used by the others
+        def _client(self) -> FastKiteConnect: ...
+        def _call(self, what: str, fn: Callable[..., Any], *args: Any) -> Any: ...
+        def _expired(self, why: str = "") -> SessionExpired: ...
+        def _quote_wait(self) -> None: ...
+        def _ensure_instruments(self) -> None: ...
+        def _ensure_fno(self) -> set[str]: ...
+        def token_for(self, symbol: str) -> int: ...
+        def ltp(self, symbols: list[str]) -> dict[str, float]: ...
 
 
 class FastKiteConnect(KiteConnect):

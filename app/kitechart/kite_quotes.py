@@ -11,7 +11,7 @@ from kiteconnect.exceptions import TokenException
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from .store import IST
-from .kite_client import KiteError, _nse_key, _split_fresh, warn_throttled
+from .kite_client import KiteError, ServiceState, _nse_key, _split_fresh, warn_throttled
 
 
 QUOTE_MIN_GAP = 1.05       # seconds between quote/LTP calls (Kite: 1 per second)
@@ -21,7 +21,7 @@ ETF_NAME_WORDS = (" ETF", "ETF ", "BEES")
 ETF_SYMBOL_ENDS = ("BEES", "ETF", "IETF", "-ETF")
 
 
-class QuotesMixin:
+class QuotesMixin(ServiceState):
     """KiteService's instrument and quote methods."""
 
     def _ensure_instruments(self):
@@ -154,7 +154,10 @@ class QuotesMixin:
             rows = {r.get("tradingsymbol"): r for r in (res or {}).get("orders") or []}
         except TokenException:
             raise self._expired()
-        except Exception:
+        except Exception as e:
+            if len(stale) == 1:
+                # Normal for a stock that doesn't allow MIS; logged rarely, for clues.
+                warn_throttled("margins:one", f"MIS margin lookup failed for {stale[0]}: {e}", every=600)
             # One bad symbol (e.g. MIS not allowed) can fail the whole basket:
             # ask one at a time so the rest still get a number.
             for s in stale if len(stale) > 1 else []:

@@ -63,7 +63,7 @@ def _():
     st = svc.status()
     if not st["logged_in"]:
         raise RuntimeError("not logged in: log in in the app first")
-    return f"{(st['session_expires_at'] - time.time()) / 3600:.1f} h left on the app's 8 h session"
+    return f"{(st['session_expires_at'] - time.time()) / 3600:.1f} h left on this login (8 h, or until Zerodha's 06:00 IST logout)"
 
 
 @check("HTTPS certificates")

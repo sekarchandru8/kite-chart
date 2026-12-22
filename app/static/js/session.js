@@ -49,6 +49,7 @@ async function refreshAuth() {
     leverageTick();        // don't leave the leverage chips blank for 5 min
   }
   sessionExpiresAt = s.session_expires_at || 0;
+  sessionEnds = s.session_ends || "";
   if (loggedIn) autoLoggingOut = false;   // fresh session -> re-arm auto-logoff
   if (!loggedIn) setConn("off", NOT_CONNECTED);
   else if (document.getElementById("connbar").classList.contains("off"))
@@ -104,8 +105,8 @@ async function submitLogin() {
     if (loginStart) await loginStart;    // let the started login finish first
     await postJson("/api/login", { twofa: code });
     document.getElementById("loginModal").classList.add("hidden");
-    toast("Logged in — session active for 8 hours");
     await refreshAuth();
+    toast("Logged in — " + sessionEndText(), 4000);
     tick();
   } catch (e) {
     toast(e.message);
@@ -114,18 +115,29 @@ async function submitLogin() {
   }
 }
 
+// "session until 14:30 IST", or "until 06:00 IST, when Zerodha logs everyone out".
+function sessionEndText() {
+  if (!sessionExpiresAt) return "session active";
+  const d = new Date((sessionExpiresAt + IST_OFFSET) * 1000);
+  const hhmm = String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0");
+  return sessionEnds === "zerodha" ? `until ${hhmm} IST, when Zerodha ends every login` : `session until ${hhmm} IST (8 h)`;
+}
+
 async function doLogout(auto) {
+  const ended = sessionEnds;
   try {
     await postJson("/api/logout", {});
   } catch (e) {
-    // The 8 h auto-logoff carries on: the server drops an 8 h old session by
-    // itself. A manual logout that didn't reach it has NOT logged out.
+    // The auto-logoff carries on: the server drops an ended session by itself
+    // (and Zerodha its token). A manual logout that didn't reach it has NOT.
     if (!auto) return toast("Logout failed (" + e.message + ") — still logged in, try again", 5000);
   }
   loggedIn = false; sessionExpiresAt = 0;
   setConn("off", NOT_CONNECTED);
   try { await refreshAuth(); } catch { /* server unreachable: shown as not connected already */ }
-  toast(auto ? "Session expired (8h) — logged off automatically" : "Logged out");
+  toast(auto ? (ended === "zerodha" ? "Zerodha ends every login at 06:00 IST — logged off automatically"
+                                     : "Session ended (8 h) — logged off automatically")
+              : "Logged out", auto ? 6000 : 1800);
 }
 
 /* ---- 8-hour session countdown + auto-logoff ---- */
@@ -141,6 +153,7 @@ function updateSessionTimer() {
   }
   el.classList.remove("hidden");
   el.textContent = "⏳ " + fmtCountdown(rem, true);
+  el.title = "time left before auto-logoff: " + sessionEndText();
   el.classList.toggle("ending", rem <= 300);   // last 5 min -> red + blink
 }
 function startSessionTimer() {

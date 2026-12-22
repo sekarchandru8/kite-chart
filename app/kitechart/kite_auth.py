@@ -1,4 +1,4 @@
-"""Kite login: the 8 h session, the Login button's User ID + password + 2FA
+"""Kite login: the session (8 h, or until Zerodha's 6 AM logout), the Login button's User ID + password + 2FA
 flow against Zerodha's web login, the request_token exchange, and the
 authenticated client every other call goes through."""
 
@@ -7,22 +7,34 @@ from __future__ import annotations
 import hmac
 import secrets
 import time
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 import requests
 
-from kiteconnect import KiteConnect
 from kiteconnect.exceptions import TokenException
 
-from .store import load, update
-from .kite_client import FastKiteConnect, KiteError, SessionExpired, _looks_like_bad_token
+from .store import IST, load, update
+from .kite_client import FastKiteConnect, KiteError, ServiceState, SessionExpired, _looks_like_bad_token
 
 
-# App-level session length: a login is good for exactly this long, then the app
-# logs itself off (a live countdown drives the auto-logoff in the browser).
-# Zerodha's own token may expire earlier (~6am next day); if it dies first we
-# detect the TokenException and re-prompt.
+# How long a login lasts: 8 hours, but never past 06:00 IST, when Zerodha ends
+# every login (its access tokens expire then each day). The page counts down
+# to whichever comes first and logs off on reaching it. Should Zerodha reject
+# the token earlier anyway, the TokenException logs the app off then.
 SESSION_VALID_SECONDS = 8 * 3600
+ZERODHA_LOGOUT_HOUR = 6          # 06:00 IST
+
+
+def session_end(login_time: float) -> tuple[float, str]:
+    """(epoch second the login made at `login_time` ends, why): "8h", or
+    "zerodha" when Zerodha's next 06:00 IST logout comes first."""
+    t = datetime.fromtimestamp(login_time, IST)
+    cutoff = t.replace(hour=ZERODHA_LOGOUT_HOUR, minute=0, second=0, microsecond=0)
+    if cutoff <= t:                  # 06:00 today has passed: tomorrow's
+        cutoff += timedelta(days=1)
+    eight = login_time + SESSION_VALID_SECONDS
+    return (cutoff.timestamp(), "zerodha") if cutoff.timestamp() < eight else (eight, "8h")
 
 # Zerodha's own (undocumented) web-login endpoints. We POST the remembered
 # User ID + password, then the 2FA/TOTP code the user types, to obtain the
@@ -50,7 +62,7 @@ _LOGIN_HEADERS = {
 }
 
 
-class AuthMixin:
+class AuthMixin(ServiceState):
     """KiteService's login / session methods."""
 
     @staticmethod
@@ -59,7 +71,7 @@ class AuthMixin:
         k = cfg["kite"]
         if not k["access_token"]:
             return 0.0
-        return float(k.get("access_token_time") or 0) + SESSION_VALID_SECONDS
+        return session_end(float(k.get("access_token_time") or 0))[0]
 
     @classmethod
     def _token_valid(cls, cfg: dict) -> bool:
@@ -79,12 +91,12 @@ class AuthMixin:
         self._invalidate()
         return SessionExpired(f"Session expired{why}. Please log in again.")
 
-    def _kite_for(self, api_key: str) -> KiteConnect:
+    def _kite_for(self, api_key: str) -> FastKiteConnect:
         if self._kite is None or self._kite.api_key != api_key:
             self._kite = FastKiteConnect(api_key=api_key)
         return self._kite
 
-    def _client(self) -> KiteConnect:
+    def _client(self) -> FastKiteConnect:
         cfg = load()
         api_key = cfg["kite"]["api_key"]
         if not api_key:
@@ -253,8 +265,9 @@ class AuthMixin:
             # Both credentials remembered => the Login button only needs the 2FA code.
             "has_credentials": bool(k.get("user_id") and k.get("password")),
             "logged_in": valid,
-            # When the 8h session lapses (epoch seconds) — the UI counts down to
-            # this and logs off automatically on reaching it. 0 when logged out.
+            # When the session lapses (epoch seconds) and why ("8h" / "zerodha":
+            # its 06:00 IST logout) — the UI counts down to this and logs off
+            # automatically on reaching it. 0 / "" when logged out.
             "session_expires_at": self._session_expiry(cfg) if valid else 0,
-            "session_seconds": SESSION_VALID_SECONDS,
+            "session_ends": session_end(float(k.get("access_token_time") or 0))[1] if valid else "",
         }

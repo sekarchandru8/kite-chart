@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
+from typing import Any, TypedDict
 from urllib.parse import urlencode
 
 from flask import Flask, Response, jsonify, redirect, request, stream_with_context
@@ -143,16 +144,23 @@ def _guard_request():
 
 
 # ---- page ---------------------------------------------------------------
+class Frontend(TypedDict):
+    page: bytes
+    css: bytes
+    brk: bytes
+    js: dict[str, bytes]
+
+
 @functools.cache
-def _frontend() -> dict[str, bytes]:
+def _frontend() -> Frontend:
     """The page, script and stylesheet as bytes, built once (read from
     app/templates/ and app/static/ at startup). The page links the other two with a ?v= fingerprint: WebView2
     keeps a disk cache across runs, so without it an edit to APP_JS/STYLE_CSS
     could stay invisible even after restarting the app."""
     v = hashlib.md5((APP_JS + STYLE_CSS).encode("utf-8")).hexdigest()[:8]
     page = re.sub(r'"(/static/(?:js/[\w.-]+\.js|style\.css))"', rf'"\1?v={v}"', INDEX_HTML)
-    return {"page": page.encode(), "css": STYLE_CSS.encode(), "brk": BRK_HTML.encode(),
-            "js": {name: text.encode() for name, text in JS_SOURCES.items()}}
+    return Frontend(page=page.encode(), css=STYLE_CSS.encode(), brk=BRK_HTML.encode(),
+                    js={name: text.encode() for name, text in JS_SOURCES.items()})
 
 
 @app.get("/")
@@ -161,7 +169,7 @@ def index():
 
 
 # page (1-4, 6), "stock:SYMBOL" or "brk" -> its open pywebview window
-_popouts: dict[object, object] = {}
+_popouts: dict[object, Any] = {}       # values: webview.Window
 
 
 def _native_window(key, title: str, url: str, size: tuple, min_size: tuple):
@@ -183,6 +191,8 @@ def _native_window(key, title: str, url: str, size: tuple, min_size: tuple):
             warn_throttled("popout:restore", f"could not bring the {title!r} window forward: {e!r}")
         return jsonify({"ok": True})
     win = webview.create_window(title, url, width=size[0], height=size[1], min_size=min_size)
+    if win is None:                # pywebview couldn't make it: the page falls back to window.open
+        return jsonify({"ok": False})
     _popouts[key] = win
     win.events.closed += lambda: _popouts.pop(key, None)
     return jsonify({"ok": True})
@@ -462,7 +472,8 @@ def api_lists():
         return jsonify({"error": str(e), "code": "session_expired"}), 401
     except (RuntimeError, KiteError) as e:
         return jsonify({"error": str(e)}), 502
-    out = {k: [] for k in LIST_NAMES} | _lev_filter({k: data[k] for k in want}, nse)
+    out: dict[str, list[dict]] = {k: [] for k in LIST_NAMES}
+    out |= _lev_filter({k: data[k] for k in want}, nse)
     return jsonify({**out, "session": data["session"], "breadth": data["breadth"],
                     "universe": data["universe"], "source": "kite"})
 
@@ -518,7 +529,6 @@ def api_stream():
     q = ticker_hub.add_client()
     client = request.args.get("client", "")
 
-    @stream_with_context
     def gen():
         try:
             # Open the stream immediately so EventSource fires `onopen`.
@@ -536,7 +546,7 @@ def api_stream():
             if client.startswith("popout"):
                 ticker_hub.drop_client(client)
 
-    resp = Response(gen(), mimetype="text/event-stream")
+    resp = Response(stream_with_context(gen()), mimetype="text/event-stream")
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["X-Accel-Buffering"] = "no"   # disable any proxy buffering
     resp.headers["Connection"] = "keep-alive"
@@ -600,11 +610,13 @@ brokerage_report = kitecore.brokerage_report
 # window showing it.
 _LOG_ALWAYS = ("/api/login", "/api/logout", "/api/keys", "/callback")
 _STATUS_RE = re.compile(r'" (\d{3}) ')
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")   # werkzeug colours error lines for a terminal
 
 
 class _QuietBrk(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
+        msg = _ANSI_RE.sub("", record.getMessage())
+        record.msg, record.args = msg, ()   # the log is a file: plain text
         if "/x/brk" in msg:
             return False
         m = _STATUS_RE.search(msg)
@@ -676,7 +688,7 @@ def api_account_open():
         return jsonify({"ok": False, "error": "Unknown account"}), 400
     name, cmd = _account_browser_cmd(n)
     if not cmd:
-        return jsonify({"ok": False, "error": "Microsoft Edge is not installed"}), 500
+        return jsonify({"ok": False, "error": "Neither Microsoft Edge nor Firefox is installed"}), 500
     try:
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)

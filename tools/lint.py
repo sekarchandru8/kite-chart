@@ -4,6 +4,11 @@
 
   pyflakes   Python: unused imports and names, undefined names
   vulture    Python: functions, classes and variables nothing uses
+  mypy       Python types: a wrong argument, a None not handled, a missing
+             attribute... (reads the app's own libraries, and
+             kitecore/kitecore.pyi for the Rust core)
+  stubtest   kitecore.pyi still matches the compiled Rust module: every
+             function and class, with the same arguments and defaults
   node       every page script parses
   ESLint     JavaScript: unused variables, empty catches, dead code...
   unused     names in the page's scripts, CSS rules, element IDs and saved
@@ -22,11 +27,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
 APP = os.path.join(ROOT, "app")
 TOOL_PY = os.path.join(TOOLS, ".venv", "bin", "python")
+APP_PY = os.path.join(ROOT, ".venv", "bin", "python")
+KITECORE = os.path.join(ROOT, "kitecore")
 ESLINT = os.path.join(TOOLS, "node_modules", ".bin", "eslint")
 # Parameters kept only because kiteconnect calls the method with them.
 VULTURE_KEEP = ["disable_ssl_verification"]
@@ -78,6 +86,43 @@ def check_vulture():
                         "--min-confidence", "61", "--ignore-names", ",".join(VULTURE_KEEP)],
                        capture_output=True, text=True)
     report("vulture", [x.replace(ROOT + os.sep, "") for x in r.stdout.splitlines()])
+
+
+def check_mypy():
+    if not os.path.exists(TOOL_PY):
+        return report("mypy", [], "run ./tools/setup.sh")
+    if not os.path.exists(APP_PY):
+        return report("mypy", [], "the app's .venv is missing (start the app once)")
+    with tempfile.TemporaryDirectory() as cache:
+        # --check-untyped-defs: also check inside functions without type hints.
+        r = subprocess.run([TOOL_PY, "-m", "mypy", "--python-executable", APP_PY, "--ignore-missing-imports",
+                            "--check-untyped-defs", "--no-error-summary", "--cache-dir", cache,
+                            os.path.join(APP, "kitechart"), os.path.join(APP, "kitedesktop.py")],
+                           capture_output=True, text=True, cwd=ROOT, env={**os.environ, "MYPYPATH": KITECORE})
+    lines = [x.replace(ROOT + os.sep, "") for x in r.stdout.splitlines() if ": error:" in x]
+    if r.returncode not in (0, 1) or (r.returncode and not lines):   # mypy itself failed
+        lines = [(r.stderr or r.stdout).strip().splitlines()[-1:] or ["mypy failed"]][0]
+    report("mypy", lines)
+
+
+def check_stubtest():
+    if not os.path.exists(TOOL_PY):
+        return report("stubtest", [], "run ./tools/setup.sh")
+    site = glob.glob(os.path.join(ROOT, ".venv", "lib", "python3*", "site-packages"))
+    if not site:
+        return report("stubtest", [], "the app's .venv is missing (start the app once)")
+    with tempfile.TemporaryDirectory() as tmp:
+        allow = os.path.join(tmp, "allow.txt")
+        with open(allow, "w") as f:
+            f.write("kitecore.kitecore\n")          # the .so inside the package: kitecore.pyi covers it
+        # Imports the real compiled module (from the app's .venv) and compares.
+        r = subprocess.run([TOOL_PY, "-m", "mypy.stubtest", "kitecore", "--allowlist", allow],
+                           capture_output=True, text=True, cwd=tmp,
+                           env={**os.environ, "MYPYPATH": KITECORE, "PYTHONPATH": site[0]})
+    lines = [x for x in r.stdout.splitlines() if x.startswith("error:")]
+    if r.returncode and not lines:
+        lines = [(r.stderr or r.stdout).strip().splitlines()[-1:] or ["stubtest failed"]][0]
+    report("stubtest", lines)
 
 
 def page_scripts() -> list[str]:
@@ -177,6 +222,6 @@ def check_unused():
 
 
 if __name__ == "__main__":
-    for check in (check_pyflakes, check_vulture, check_node, check_eslint, check_unused):
+    for check in (check_pyflakes, check_vulture, check_mypy, check_stubtest, check_node, check_eslint, check_unused):
         check()
     sys.exit(1 if problems else 0)

@@ -13,8 +13,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
-import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
@@ -58,9 +56,6 @@ import kitedesktop  # noqa: E402,F401  (registers every route, as the real app d
 from kitechart import web  # noqa: E402
 
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
-import flask.cli  # noqa: E402
-
-flask.cli.show_server_banner = lambda *a, **k: None   # no "Serving Flask app" lines
 
 
 def inject(head: bytes = b"", before_boot: bytes = b"", body_end: bytes = b""):
@@ -99,19 +94,11 @@ def free_port() -> int:
 
 
 def serve() -> int:
+    """The app's server, started the way the real app starts it."""
+    from kitechart.desktop import start_server
     port = free_port()
-    threading.Thread(target=lambda: web.app.run(host="127.0.0.1", port=port, threaded=True, use_reloader=False),
-                     daemon=True).start()
-    for _ in range(50):                            # wait until it answers
-        try:
-            s = socket.socket()
-            s.settimeout(0.2)
-            s.connect(("127.0.0.1", port))
-            s.close()
-            return port
-        except OSError:
-            time.sleep(0.1)
-    raise RuntimeError("the app server didn't start")
+    start_server(port)
+    return port
 
 
 class Browser:

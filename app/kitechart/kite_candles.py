@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from .store import INTERVAL_PLAN, IST
-from .kite_client import KiteError
+from .kite_client import KiteError, ServiceState
 
 
 # Minimum spacing between Kite historical-data calls (limit is 3 req/sec).
@@ -58,7 +58,7 @@ class _HistPacer:
                     self._cv.wait()
 
 
-class CandlesMixin:
+class CandlesMixin(ServiceState):
     """KiteService's candle methods."""
 
     def _key_lock(self, key: str) -> threading.Lock:
