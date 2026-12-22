@@ -592,7 +592,9 @@ class RawClientTests(unittest.TestCase):
             with self.subTest(interval=interval):
                 native, lookback = store.INTERVAL_PLAN[interval]
                 k, pace = self.zerodha_days(), mock.Mock()
-                k.historical_series(1, now - lookback, now, native, None if interval == "day" else interval, pace)
+                # the request leaves a little after its start was worked out (pacing)
+                k.historical_series(1, now - lookback, now + timedelta(seconds=5), native,
+                                    None if interval == "day" else interval, pace)
                 self.assertEqual(k.reqsession.request.call_count, requests)
                 self.assertEqual(pace.call_count, requests - 1, "each extra request waits its turn")
 

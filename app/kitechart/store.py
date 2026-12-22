@@ -32,7 +32,7 @@ INTERVAL_PLAN = {
     "30minute": ("30minute", timedelta(days=90)),
     "60minute": ("60minute", timedelta(days=180)),
     "day":      ("day",      timedelta(days=800)),
-    "week":     ("day",      timedelta(days=2000)),   # resampled to W
+    "week":     ("day",      timedelta(days=1990)),   # resampled to W; under 2000: one request
     "month":    ("day",      timedelta(days=3990)),   # resampled to M
 }
 
