@@ -21,7 +21,8 @@ from flask.json.provider import DefaultJSONProvider
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from werkzeug.exceptions import HTTPException
-from .store import CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
+from . import transfer
+from .store import CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, SECRET_FIELDS, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
 from .kite import KiteError, SessionExpired, log, service, warn_throttled
 from .ticker import ticker_hub
 
@@ -293,6 +294,11 @@ def api_keys():
     # Secret is optional if one is already saved (lets you keep it without retyping).
     if not api_secret and not cur["api_secret"]:
         return jsonify({"error": "api_secret required"}), 400
+    # Optional: an encrypted copy of the login that travels with the folder.
+    passphrase = _str(body, "passphrase")
+    if passphrase and len(passphrase) < transfer.MIN_PASSPHRASE:
+        return jsonify({"error": f"The passphrase needs at least {transfer.MIN_PASSPHRASE} characters"}), 400
+    transfer_key = transfer.new_key(passphrase) if passphrase else ""
 
     changed = (api_key != cur["api_key"]) or (api_secret and api_secret != cur["api_secret"])
 
@@ -308,8 +314,23 @@ def api_keys():
             c["kite"]["password"] = password
         if changed:                       # only a real key change invalidates the token
             c["kite"]["access_token"] = ""
-    update(_mut)
+        if transfer_key:
+            c["kite"]["transfer_key"] = transfer_key
+    saved = update(_mut)["kite"]
+    # Keep an existing copy in step with a changed key or password too.
+    if transfer_key or (saved["transfer_key"] and transfer.exists()):
+        transfer.save(saved)
     return jsonify({"ok": True})
+
+
+@app.post("/api/keys/restore")
+def api_keys_restore():
+    """New PC: unlock the login copy that came with the folder."""
+    try:
+        transfer.restore(_str(_body(), "passphrase"))
+    except KiteError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(service.status())
 
 
 @app.post("/api/login/start")
@@ -373,10 +394,11 @@ def callback():
 def api_get_config():
     cfg = load()
     # Never leak the login secrets to the browser (the page needs none of them).
-    hidden = {"api_secret", "password", "access_token"}
+    hidden = set(SECRET_FIELDS)
     safe = {**cfg, "kite": {k: v for k, v in cfg["kite"].items() if k not in hidden}}
     safe["kite"]["has_secret"] = bool(cfg["kite"]["api_secret"])
     safe["kite"]["has_password"] = bool(cfg["kite"].get("password"))
+    safe["kite"]["has_transfer"] = transfer.exists()
     return jsonify(safe)
 
 

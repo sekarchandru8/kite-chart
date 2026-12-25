@@ -46,7 +46,7 @@ socket.create_connection = _no_network
 sys.modules["keyring"] = None
 
 import kitedesktop  # noqa: E402,F401  (after the network block on purpose; registers every route)
-from kitechart import kite, kite_auth, store, ticker, tls, web  # noqa: E402
+from kitechart import kite, kite_auth, store, ticker, tls, transfer, web  # noqa: E402
 
 logging.getLogger("kitechart").setLevel(logging.CRITICAL)
 logging.getLogger("werkzeug").setLevel(logging.CRITICAL)
@@ -780,6 +780,75 @@ class SecretsTests(AppTestCase):
         self.assertTrue(os.path.exists(self.cfg_path))
         self.assertEqual(self.vault.data, {"api_secret": "s", "password": "pw"})
         self.assertEqual(cfg["kite"]["api_secret"], "s")
+
+
+class TransferTests(AppTestCase):
+    """The encrypted login copy that moves with the folder (transfer.py)."""
+
+    LOGIN = {"api_key": "k", "api_secret": "s3cret", "user_id": "AB1234", "password": "pa ss"}
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(transfer, "SCRYPT_N", 2 ** 10)     # fast
+        p.start()
+        self.addCleanup(p.stop)
+        self.path = os.path.join(self.tmp, "login-transfer.json")
+
+    def status(self):
+        return self.client.get("/api/status", headers=HOST).get_json()
+
+    def new_pc(self):
+        """The same folder with an empty keyring."""
+        self.vault = MemoryVault()
+        self.use_vault(lambda: self.vault)
+        self._reset_service()
+
+    def test_the_login_moves_to_a_new_pc(self):
+        self.assertEqual(self.post("/api/keys", {**self.LOGIN, "passphrase": "correct horse"}).status_code, 200)
+        self.assertEqual(mode(self.path), 0o600)
+        with open(self.path) as f, open(self.cfg_path) as c:
+            text = f.read() + c.read()
+        for secret in ("s3cret", "pa ss", "correct horse"):
+            self.assertNotIn(secret, text)
+        self.assertFalse(self.status()["can_restore"])
+        self.new_pc()
+        self.assertTrue(self.status()["can_restore"])
+        r = self.post("/api/keys/restore", {"passphrase": "wrong horse"})
+        self.assertEqual((r.status_code, r.get_json()["error"]), (400, "Wrong passphrase."))
+        self.assertTrue(self.status()["can_restore"])
+        r = self.post("/api/keys/restore", {"passphrase": "correct horse"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["has_keys"] and r.get_json()["has_credentials"])
+        self.assertFalse(r.get_json()["can_restore"])
+        k = store.load()["kite"]
+        self.assertEqual({f: k[f] for f in self.LOGIN}, self.LOGIN)
+
+    def test_a_password_changed_later_reaches_the_copy(self):
+        self.post("/api/keys", {**self.LOGIN, "passphrase": "correct horse"})
+        self.post("/api/keys", {"api_key": "k", "password": "newer"})
+        self.new_pc()
+        self.post("/api/keys/restore", {"passphrase": "correct horse"})
+        self.assertEqual(store.load()["kite"]["password"], "newer")
+
+    def test_no_copy_unless_asked_and_short_passphrases_refused(self):
+        self.post("/api/keys", self.LOGIN)
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(self.post("/api/keys", {**self.LOGIN, "passphrase": "short"}).status_code, 400)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_a_damaged_copy_is_explained(self):
+        for text in ("", "[]", "{}", '{"salt": 1, "nonce": 2, "data": 3}'):
+            with open(self.path, "w") as f:
+                f.write(text)
+            r = self.post("/api/keys/restore", {"passphrase": "correct horse"})
+            self.assertEqual(r.status_code, 400, text)
+            self.assertIn("damaged", r.get_json()["error"])
+
+    def test_the_page_never_gets_the_key(self):
+        self.post("/api/keys", {**self.LOGIN, "passphrase": "correct horse"})
+        k = self.client.get("/api/config", headers=HOST).get_json()["kite"]
+        self.assertTrue(k["has_transfer"])
+        self.assertFalse(set(store.SECRET_FIELDS) & set(k))
 
 
 class LoggingTests(AppTestCase):

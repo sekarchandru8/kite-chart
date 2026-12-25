@@ -10,7 +10,7 @@ Open the app:  double-click "Kite Chart (Kite own)" (Kite Chart.desktop, in this
 On the first double-click a terminal window opens and installs everything the
 app needs, compiles the Rust core, then opens the app. Later double-clicks open
 the app directly. Setup runs again automatically when requirements.txt or any
-Rust source changes.
+Rust source changes, or the folder is copied to another PC or place.
 (This folder already has its own .venv with the Rust core built, so it opens
 straight away.)
 
@@ -90,6 +90,7 @@ Folders and files
     kitedesktop.py        starts the app (the launcher runs this)
     kitechart/            the Python side, one file per job:
       store.py              data/config.json: settings + Kite login, owner-only
+      transfer.py           the encrypted login copy for moving to another PC
       kite.py               KiteService, put together from the kite_*.py parts:
       kite_client.py          the app log, error types, FastKiteConnect
       kite_auth.py            login (User ID + password + 2FA), the session (8 h, or
@@ -144,7 +145,10 @@ Folders and files
                           access token are NOT in here: see "Login secrets".
     kitechart.log         errors, warnings and logins; look here if something goes
                           wrong (trimmed to its last 5,000 lines past 2 MB)
+    setup.log             what the last setup did
+    login-transfer.json   encrypted login copy, once you set a passphrase
   .venv/                  private Python environment (hidden folder)
+  wheels/                 libraries + built Rust core, for moving to another PC
 
 Run setup again by hand:   ./launcher/KiteChart.sh --setup
 Rebuild Rust by hand:      PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pip install \
@@ -154,10 +158,20 @@ Rebuild Rust by hand:      PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pip i
   1 GB): safe to delete any time (rm -rf kitecore/target). The launcher's
   own builds delete them by themselves.
 
-Moved or copied this folder? A Python environment can't move: its scripts
-  (pip, activate, ...) keep the old folder's path. The app itself still runs,
-  but rebuild .venv once: delete the .venv folder, then double-click the
-  launcher (or run ./launcher/KiteChart.sh --setup).
+Moving to another PC
+  1. On the old PC: API keys -> "Passphrase for a new PC" (8+ characters) ->
+     Save. Needed once; later password / key changes are included by themselves.
+     (API keys: click Filters, or use the button in the Login box.)
+  2. Copy the whole folder, hidden files and wheels/ included, into the home
+     folder of the new PC (it can't run from a FAT / exFAT USB stick).
+  3. Double-click the launcher there. It makes a new .venv for that PC, from
+     wheels/ where possible, then the app asks for the passphrase once.
+  wheels/ holds the exact Python libraries and the built Rust core, saved by
+  every successful setup. With the same Python version (Debian 13 to Debian 13)
+  nothing is downloaded from PyPI or compiled; only Debian's own packages still
+  need the internet. Otherwise setup downloads / compiles them (Rust 1.85+).
+  Setup failed? The reason is in data/setup.log; opening the app retries it.
+  No sudo rights? It asks for the root password instead.
 
 Login secrets (API secret, Zerodha password, access token)
   Kept in the system keyring (KWallet on KDE, else GNOME Keyring), under
@@ -171,6 +185,11 @@ Login secrets (API secret, Zerodha password, access token)
   shows where they are. To forget them, delete the entries named
   "Kite Chart (kiteownversion)" in KWallet Manager (or Seahorse); Logout in
   the app removes only the access token.
+  The keyring doesn't move with a copied folder. If you set a passphrase in the
+  API keys box, data/login-transfer.json holds a copy of the API key, API
+  secret, User ID and password, encrypted with it (scrypt + AES-256-GCM), for
+  the new PC. The passphrase itself isn't saved anywhere: forgotten, set a new
+  one on the old PC, or type the details in again on the new one.
 
 Connections to Zerodha
   Every HTTPS / websocket connection checks Zerodha's certificate against the
@@ -208,7 +227,7 @@ Run the Rust tests:        cd kitecore && cargo test
   updating Zerodha's rates in brokerage.rs (see "Zerodha's charges" above).
 
 Run the Python tests:      .venv/bin/python -m unittest discover -s app/tests -v
-  131 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
+  136 tests (one of them runs the JavaScript tests below). test_kitedesktop.py:
   config.json loading / repair /
   owner-only saving, the request guard (other websites can't drive the app),
   login status and the session (8 h, or Zerodha's 06:00 IST logout if that

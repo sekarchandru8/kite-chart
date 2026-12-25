@@ -1,32 +1,44 @@
 #!/usr/bin/env bash
-# Kite 2x2 Charts (Kite-own version) — Debian 13 launcher.
+# Kite 2x2 Charts (Kite-own version) — Debian launcher.
 # Every stock list comes from Zerodha Kite's own data (no NSE website).
 #
-# Double-click "Kite Chart.desktop" (or run this script). On the first run it
-# installs everything the app needs, then opens the app. Later runs skip
-# straight to opening the app (setup only re-runs if requirements.txt changes).
+# Double-click "Kite Chart.desktop" (or run this script). On the first run on a
+# PC it installs everything the app needs, then opens the app. Later runs skip
+# straight to opening the app. Setup runs again when the requirements or the
+# Rust sources change, or when the folder was copied to another PC or place.
 #
 #   1. system packages (apt): python3-venv, python3-gi, GTK3 + WebKit2GTK bindings
 #   2. a private Python environment in ./.venv with flask, kiteconnect, requests,
 #      pywebview
-#   3. the Rust core (./kitecore) compiled with cargo + maturin and installed
-#      into ./.venv as the `kitecore` Python module (rebuilt whenever its
-#      sources change)
+#   3. the Rust core (./kitecore), the `kitecore` Python module
 #
-# Setup output goes to a terminal window so you can type your sudo password;
-# app output goes to ./data/kitechart.log.
+# After a successful setup, ./wheels keeps the exact Python libraries and the
+# built Rust core. Copied along with the folder, a new PC with the same Python
+# version installs them from there: nothing to download from PyPI, no compiler.
+# Without a usable ./wheels they are downloaded / compiled as needed.
+#
+#   KiteChart.sh             open the app (setup first if needed)
+#   KiteChart.sh --setup     run setup, then open the app
+#   KiteChart.sh --install   run setup only
+#
+# Setup output goes to a terminal window so you can type your password, and to
+# ./data/setup.log; app output goes to ./data/kitechart.log.
 
 set -u
 # Layout: this script lives in launcher/; APP_DIR is the project folder above it
-#   app/ (Python), kitecore/ (Rust), launcher/ (this + icon), data/ (config + log), .venv/
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-APP_DIR="$(dirname "$SCRIPT_DIR")"
-cd "$APP_DIR"
+#   app/ (Python), kitecore/ (Rust), launcher/ (this + icon), data/ (config + log),
+#   .venv/, wheels/
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="$(dirname "$(dirname "$SELF")")"
+cd "$APP_DIR" || exit 1
 mkdir -p "$APP_DIR/data"
 chmod 700 "$APP_DIR/data"   # config.json holds the Zerodha login: this user only
 
 # rustup installs cargo in ~/.cargo/bin, which a double-click launch may not have on PATH.
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="$HOME/.cargo/bin:$PATH:/usr/sbin:/sbin"
+# Settings of other Python installs must not leak into the app's own environment.
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
+export PIP_USER=0 PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # The launcher finds this script via its own location (%k), but Icon= must be
 # absolute -- point it at the current folder so the icon survives a move.
@@ -41,100 +53,277 @@ if [ -f "$DESKTOP_FILE" ] && ! grep -qxF "Icon=$APP_DIR/launcher/icon.png" "$DES
     fi
 fi
 
+PY=/usr/bin/python3         # Debian's own: python3-gi only works with this one
 VENV="$APP_DIR/.venv"
+VENV_BACKUP="$APP_DIR/.venv.setup-backup"
+WHEELS="$APP_DIR/wheels"
 STAMP="$VENV/.installed"
 LOG="$APP_DIR/data/kitechart.log"
+SETUP_LOG="$APP_DIR/data/setup.log"
 APT_PKGS=(python3 python3-venv python3-pip python3-gi python3-gi-cairo
-          gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0
-          build-essential)
-# Rust toolchain: an existing rustup install is used; otherwise Debian's.
-command -v cargo >/dev/null || APT_PKGS+=(cargo rustc)
+          gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0)
+RUST_MIN=1.85               # what pyo3 (kitecore/Cargo.toml) needs
 
-# Setup re-runs when the Python requirements or any Rust source changes.
-req_hash() {
-    cat "$APP_DIR/app/requirements.txt" "$APP_DIR/kitecore/Cargo.toml" \
+rust_hash() {
+    cat "$APP_DIR/kitecore/Cargo.toml" "$APP_DIR/kitecore/Cargo.lock" \
         "$APP_DIR/kitecore/pyproject.toml" "$APP_DIR"/kitecore/src/*.rs | sha256sum | cut -d' ' -f1
 }
+libs_hash() { sha256sum < "$APP_DIR/app/requirements.txt" | cut -d' ' -f1; }
+# Where .venv was made: another PC, folder or Python version needs a new one.
+place() { echo "$(cat /etc/machine-id 2>/dev/null) $APP_DIR $("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"; }
+want_stamp() { place; libs_hash; rust_hash; }
 
-missing_apt() {
+missing_apt() {     # missing_apt PACKAGE...: those not installed
     local p out=()
-    for p in "${APT_PKGS[@]}"; do
+    for p in "$@"; do
         dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || out+=("$p")
     done
-    echo "${out[@]}"
+    echo "${out[*]}"
 }
 
 needs_setup() {
-    [ -n "$(missing_apt)" ] && return 0
-    [ -x "$VENV/bin/python" ] || return 0
-    [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$(req_hash)" ] || return 0
+    [ -n "$(missing_apt "${APT_PKGS[@]}")" ] && return 0
+    "$VENV/bin/python" -c '' 2>/dev/null || return 0
+    [ "$(cat "$STAMP" 2>/dev/null)" = "$(want_stamp)" ] || return 0
     return 1
 }
 
-do_setup() {
-    echo "=== Kite Chart (Kite-own version) — first-time setup ==="
-    local miss
-    miss="$(missing_apt)"
-    if [ -n "$miss" ]; then
-        echo ">> Installing system packages: $miss"
-        echo "   (enter your password if asked)"
-        sudo apt-get update && sudo apt-get install -y $miss || return 1
+# ---- system packages ----------------------------------------------------------
+# Debian leaves sudo out (or this user out of it) when a root password was set
+# during installation: then ask for the root password instead.
+ROOT_VIA=""
+as_root() {
+    if [ "$(id -u)" -eq 0 ]; then "$@"; return; fi
+    if [ -z "$ROOT_VIA" ]; then
+        if command -v sudo >/dev/null && sudo -v; then
+            ROOT_VIA=sudo
+        else
+            echo "   This user can't use sudo: type the ROOT password when asked."
+            ROOT_VIA=su
+        fi
     fi
-    if [ ! -x "$VENV/bin/python" ]; then
+    if [ "$ROOT_VIA" = sudo ]; then sudo "$@"; else su - root -c "$(printf '%q ' "$@")"; fi
+}
+
+apt_try() {         # apt_try "apt options" PACKAGE...
+    local opts="$1"; shift
+    # One root command, so a root password is asked for once per try. Waits up
+    # to 5 minutes for another installer (a new system updating itself); a
+    # failing update of some unrelated source doesn't stop the install.
+    as_root sh -c "export DEBIAN_FRONTEND=noninteractive
+        dpkg --configure -a
+        apt-get -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 $opts update || echo '   (some package sources failed; trying anyway)'
+        apt-get -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 $opts install -y $*"
+}
+
+apt_install() {     # apt_install PACKAGE...
+    local miss src
+    miss="$(missing_apt "$@")"
+    [ -z "$miss" ] && return 0
+    echo ">> Installing system packages: $miss"
+    echo "   (enter your password if asked)"
+    # shellcheck disable=SC2086
+    apt_try "" $miss
+    miss="$(missing_apt "$@")"
+    [ -z "$miss" ] && return 0
+    # A PC installed from a USB stick / DVD may list only that disc, and a broken
+    # third-party source can block everything: use Debian's own servers directly,
+    # for this install only (the system's source list isn't changed).
+    if [ "$(. /etc/os-release; echo "$ID")" = debian ] && [ -r /usr/share/keyrings/debian-archive-keyring.gpg ]; then
+        echo ">> Trying again directly from Debian's servers"
+        src="$(mktemp --suffix=.list)"
+        ( . /etc/os-release
+          key="[signed-by=/usr/share/keyrings/debian-archive-keyring.gpg]"
+          echo "deb $key http://deb.debian.org/debian $VERSION_CODENAME main"
+          echo "deb $key http://deb.debian.org/debian $VERSION_CODENAME-updates main"
+          echo "deb $key http://security.debian.org/debian-security $VERSION_CODENAME-security main" ) > "$src"
+        chmod 644 "$src"
+        # shellcheck disable=SC2086
+        apt_try "-o Dir::Etc::sourcelist=$src -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0" $miss
+        rm -f "$src"
+    fi
+    miss="$(missing_apt "$@")"
+    [ -z "$miss" ] && return 0
+    echo "!! These system packages could not be installed: $miss"
+    echo "   Check the internet connection and the password, then open Kite Chart again."
+    return 1
+}
+
+# ---- Python libraries -----------------------------------------------------------
+retry() {           # the network on a new PC can be flaky: 3 tries
+    local n
+    for n in 1 2 3; do
+        "$@" && return 0
+        [ "$n" -lt 3 ] && { echo "   Failed; trying again in $((n * 5)) s..."; sleep $((n * 5)); }
+    done
+    return 1
+}
+pip() { "$VENV/bin/python" -m pip "$@"; }
+
+runtime_reqs() { grep -vi '^maturin==' "$APP_DIR/app/requirements.txt"; }   # maturin: only to compile
+
+install_libs() {
+    local reqs="$APP_DIR/data/.requirements.tmp" rc
+    runtime_reqs > "$reqs"
+    echo ">> Installing Python libraries"
+    if [ -d "$WHEELS/libs" ] && pip install --no-index --find-links "$WHEELS/libs" -r "$reqs"; then
+        echo "   (from ./wheels: nothing downloaded)"
+        rc=0
+    else
+        [ -d "$WHEELS/libs" ] && echo "   ./wheels doesn't fit this PC: downloading instead"
+        retry pip install --retries 5 --timeout 60 --prefer-binary -r "$reqs"
+        rc=$?
+    fi
+    rm -f "$reqs"
+    return $rc
+}
+
+# ---- the Rust core ----------------------------------------------------------------
+kitecore_ok() { (cd / && "$VENV/bin/python" -c 'import kitecore; kitecore.brokerage_report([])') >/dev/null 2>&1; }
+rust_ok() {
+    local v
+    v="$(cargo --version 2>/dev/null | cut -d' ' -f2)"
+    [ -n "$v" ] && rustc --version >/dev/null 2>&1 && [ "$(printf '%s\n' "$RUST_MIN" "$v" | sort -V | head -1)" = "$RUST_MIN" ]
+}
+
+install_kitecore() {
+    local whl=("$WHEELS"/kitecore/*.whl) out built
+    if [ -f "${whl[0]}" ] && [ "$(cat "$WHEELS/kitecore/source.sha256" 2>/dev/null)" = "$(rust_hash)" ]; then
+        echo ">> Installing the ready-built Rust core from ./wheels"
+        pip install --no-index --no-deps --force-reinstall "${whl[0]}" && kitecore_ok && return 0
+        echo "   It doesn't fit this PC: compiling it instead"
+    fi
+    echo ">> Building the Rust core (kitecore) — takes a minute or two"
+    command -v cc >/dev/null || apt_install build-essential || return 1
+    rust_ok || apt_install cargo rustc || return 1
+    if ! rust_ok; then
+        echo "!! The Rust compiler here is too old ($(cargo --version 2>&1); $RUST_MIN or newer is needed)."
+        echo "   Either copy the 'wheels' folder over from a PC where Kite Chart works,"
+        echo "   or install a current Rust from https://rustup.rs, then open Kite Chart again."
+        return 1
+    fi
+    retry pip install --retries 5 --timeout 60 "$(grep -i '^maturin==' "$APP_DIR/app/requirements.txt" | cut -d' ' -f1)" || return 1
+    out="$WHEELS/kitecore.new"
+    rm -rf "$out"; mkdir -p "$out"
+    CARGO_NET_RETRY=10 PATH="$VENV/bin:$PATH" retry pip wheel --no-deps --no-build-isolation -w "$out" "$APP_DIR/kitecore"
+    built=$?
+    # The compiler's working files (kitecore/target, about 1 GB) aren't used
+    # once the module is built: delete them, built or not. The next build
+    # starts from scratch (a minute or two instead of seconds).
+    rm -rf "$APP_DIR/kitecore/target"
+    [ "$built" -eq 0 ] || { rm -rf "$out"; return 1; }
+    pip install --no-index --no-deps --force-reinstall "$out"/*.whl && kitecore_ok || { rm -rf "$out"; return 1; }
+    rust_hash > "$out/source.sha256"
+    rm -rf "$WHEELS/kitecore"; mv "$out" "$WHEELS/kitecore"
+}
+
+# Keep the libraries for the next PC. Only a convenience: a failure is no problem.
+save_libs() {
+    local want reqs="$APP_DIR/data/.requirements.tmp" out="$WHEELS/libs.new"
+    want="$(libs_hash) $("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+    [ "$(cat "$WHEELS/libs/source.sha256" 2>/dev/null)" = "$want" ] && return 0
+    echo ">> Saving the libraries in ./wheels, for moving to another PC"
+    runtime_reqs > "$reqs"
+    rm -rf "$out"; mkdir -p "$out"
+    if pip wheel --quiet --prefer-binary -r "$reqs" -w "$out"; then
+        echo "$want" > "$out/source.sha256"
+        rm -rf "$WHEELS/libs"; mv "$out" "$WHEELS/libs"
+    else
+        rm -rf "$out"
+        echo "   (not saved; a new PC will download them)"
+    fi
+    rm -f "$reqs"
+}
+
+# ---- setup ------------------------------------------------------------------------
+install_all() {
+    if [ ! -d "$VENV" ]; then
         echo ">> Creating Python environment in $VENV"
         # --system-site-packages so the venv sees Debian's python3-gi (GTK bindings)
-        python3 -m venv --system-site-packages "$VENV" || return 1
+        "$PY" -m venv --system-site-packages "$VENV" || return 1
     fi
-    echo ">> Installing Python libraries"
-    "$VENV/bin/python" -m pip install --upgrade pip || return 1
-    "$VENV/bin/python" -m pip install -r "$APP_DIR/app/requirements.txt" || return 1
-    echo ">> Building the Rust core (kitecore) — the first build takes a minute"
-    PATH="$VENV/bin:$PATH" "$VENV/bin/python" -m pip install --force-reinstall --no-deps --no-build-isolation \
-        "$APP_DIR/kitecore"
-    local built=$?
-    # The compiler's working files (kitecore/target, about 1 GB) aren't used
-    # once the module is installed in .venv: delete them, built or not. The
-    # next build starts from scratch (a minute or two instead of seconds).
-    rm -rf "$APP_DIR/kitecore/target"
-    [ "$built" -eq 0 ] || return 1
-    echo ">> Checking GTK/WebKit bindings"
-    "$VENV/bin/python" -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; import webview, flask, kiteconnect, kitecore" || return 1
-    req_hash > "$STAMP"
+    install_libs || return 1
+    install_kitecore || return 1
+    echo ">> Checking that everything loads"
+    (cd / && "$VENV/bin/python" -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; import webview, flask, kiteconnect, keyring, cryptography, kitecore") || return 1
+    want_stamp > "$STAMP"
+}
+
+do_setup() {
+    local t="$APP_DIR/data/.link-test"
+    echo "=== Kite Chart (Kite-own version) — setup, $(date) ==="
+    # A USB stick (FAT / exFAT) can't hold a Python environment.
+    if ! ln -sfn x "$t" 2>/dev/null; then
+        echo "!! This folder is on a drive that can't run the app (a USB stick?)."
+        echo "   Copy the whole folder to your home folder and open it from there."
+        return 1
+    fi
+    rm -f "$t"
+    apt_install "${APT_PKGS[@]}" || return 1
+
+    # An environment from another PC, folder or Python version, or a broken one,
+    # is replaced by a new one; the old one comes back if that fails.
+    if [ -d "$VENV_BACKUP" ] && [ ! -f "$STAMP" ]; then     # an interrupted setup
+        rm -rf "$VENV"; mv "$VENV_BACKUP" "$VENV"
+    fi
+    if [ -d "$VENV" ] && { [ "$(head -1 "$STAMP" 2>/dev/null)" != "$(place)" ] || ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; }; then
+        rm -rf "$VENV_BACKUP"; mv "$VENV" "$VENV_BACKUP" || return 1
+    fi
+    if ! install_all; then
+        if [ -d "$VENV_BACKUP" ]; then rm -rf "$VENV"; mv "$VENV_BACKUP" "$VENV"; fi
+        return 1
+    fi
+    rm -rf "$VENV_BACKUP"
+    save_libs
     echo "=== Setup complete ==="
+}
+logged_setup() {    # on screen and in data/setup.log
+    do_setup 2>&1 | tee "$SETUP_LOG"
+    return "${PIPESTATUS[0]}"
 }
 
 notify() { command -v notify-send >/dev/null && notify-send -i dialog-error "Kite Chart" "$1"; echo "$1" >&2; }
 
+if [ "${1:-}" = "--install" ]; then
+    logged_setup
+    exit
+fi
+
 if [ "${1:-}" = "--setup" ]; then
     # Running inside the terminal window opened below.
-    if do_setup; then
+    if logged_setup; then
         echo "Starting Kite Chart..."
-        setsid "$0" --run >/dev/null 2>&1 < /dev/null &
+        setsid bash "$SELF" --run >/dev/null 2>&1 < /dev/null &
         sleep 2
         exit 0
     fi
     echo
-    echo "!!! Setup FAILED — see messages above. Press Enter to close."
+    echo "!!! Setup FAILED — see the messages above (also in data/setup.log)."
+    echo "    Opening Kite Chart again retries it. Press Enter to close."
     read -r _
     exit 1
 fi
 
 if [ "${1:-}" != "--run" ] && needs_setup; then
     if [ -t 0 ]; then
-        exec "$0" --setup
+        exec bash "$SELF" --setup
     fi
     # Launched by double-click: open a terminal so the user can see progress
-    # and type the sudo password.
+    # and type the password.
     if command -v xfce4-terminal >/dev/null; then
-        exec xfce4-terminal --title="Kite Chart setup" -x "$0" --setup
+        exec xfce4-terminal --title="Kite Chart setup" -x bash "$SELF" --setup
     elif command -v gnome-terminal >/dev/null; then
-        exec gnome-terminal -- "$0" --setup
-    elif command -v konsole >/dev/null; then
-        exec konsole -e "$0" --setup
-    elif command -v xterm >/dev/null; then
-        exec xterm -e "$0" --setup
+        exec gnome-terminal -- bash "$SELF" --setup
     fi
-    notify "No terminal found to run setup. Run: $0 --setup"
+    for term in konsole mate-terminal lxterminal qterminal xterm x-terminal-emulator; do
+        command -v "$term" >/dev/null || continue
+        if [ "$term" = mate-terminal ]; then exec mate-terminal -x bash "$SELF" --setup; fi
+        exec "$term" -e bash "$SELF" --setup
+    done
+    for term in kgx ptyxis; do
+        command -v "$term" >/dev/null && exec "$term" -- bash "$SELF" --setup
+    done
+    notify "No terminal found to run setup. Run: $SELF --setup"
     exit 1
 fi
 

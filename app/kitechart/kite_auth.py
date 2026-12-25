@@ -14,6 +14,7 @@ import requests
 
 from kiteconnect.exceptions import TokenException
 
+from . import transfer
 from .store import IST, load, update
 from .kite_client import FastKiteConnect, KiteError, ServiceState, SessionExpired, _looks_like_bad_token
 
@@ -264,6 +265,8 @@ class AuthMixin(ServiceState):
             "has_keys": bool(k["api_key"] and k["api_secret"]),
             # Both credentials remembered => the Login button only needs the 2FA code.
             "has_credentials": bool(k.get("user_id") and k.get("password")),
+            # A copied folder on a new PC: ask for the passphrase (transfer.py).
+            "can_restore": transfer.can_restore(k),
             "logged_in": valid,
             # When the session lapses (epoch seconds) and why ("8h" / "zerodha":
             # its 06:00 IST logout) — the UI counts down to this and logs off

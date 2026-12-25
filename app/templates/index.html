@@ -180,9 +180,27 @@
         only type the 2FA code each time.</p>
       <label>Zerodha User ID <input id="userId" type="text" autocomplete="off" placeholder="e.g. AB1234" /></label>
       <label>Zerodha Password <input id="userPassword" type="password" autocomplete="off" /></label>
+      <p class="muted" style="margin:14px 0 0">Moving to another PC? Choose a passphrase
+        here before you copy the folder. An encrypted copy of these details then goes
+        with it, and the new PC asks for the passphrase once.</p>
+      <label>Passphrase for a new PC <input id="transferPass" type="password" autocomplete="new-password" /></label>
       <div class="modal-actions">
         <button id="btnKeysCancel" class="btn">Cancel</button>
         <button id="btnKeysSave" class="btn btn-accent">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New PC: the folder was copied here with an encrypted login copy -->
+  <div id="restoreModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Bring your login to this PC</h3>
+      <p class="muted">This folder came with an encrypted copy of your API keys and
+        Zerodha login. Type the passphrase you chose on the old PC.</p>
+      <label>Passphrase <input id="restorePass" type="password" autocomplete="off" /></label>
+      <div class="modal-actions">
+        <button id="btnRestoreSkip" class="btn">Not now</button>
+        <button id="btnRestoreGo" class="btn btn-accent">Restore</button>
       </div>
     </div>
   </div>

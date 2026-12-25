@@ -5,6 +5,10 @@ data/
 # Python environment: rebuilt by ./launcher/KiteChart.sh --setup
 .venv/
 .venv.old/
+.venv.setup-backup/
+
+# Libraries + built Rust core, saved by setup for moving to another PC
+wheels/
 __pycache__/
 *.pyc
 

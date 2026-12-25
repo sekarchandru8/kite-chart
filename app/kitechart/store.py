@@ -83,6 +83,7 @@ DEFAULTS = {
         "user_id": "",                  # Zerodha login ID (e.g. AB1234) — remembered
         "password": "",                 # Zerodha login password — remembered
         "access_token": "",
+        "transfer_key": "",             # key of data/login-transfer.json (see transfer.py)
         "access_token_time": 0,         # epoch seconds when the token was issued
     },
     "server": {"port": 5000},
@@ -221,7 +222,7 @@ def _clean_watchlist(v) -> list[dict]:
 # older version left in config.json move into the keyring on the next start
 # (only once the keyring has them is the file blanked). With no usable keyring
 # they stay in config.json (owner-only), and the log says so.
-SECRET_FIELDS = ("api_secret", "password", "access_token")
+SECRET_FIELDS = ("api_secret", "password", "access_token", "transfer_key")
 KEYRING_SERVICE = "Kite Chart (kiteownversion)"   # one entry per field, username = field
 KEYRING_TIMEOUT = 120.0   # the first access may wait for an unlock / "allow" dialog
 
@@ -363,12 +364,17 @@ def _write_file(data: dict) -> None:
     # config.json holds the Kite login details (and, with no keyring, the
     # secrets too): owner-only (0600) from the moment the file exists. os.replace keeps the
     # temp file's mode, so the saved config is 0600 too.
-    tmp = CONFIG_PATH + ".tmp"
+    write_private(CONFIG_PATH, json.dumps(finite(data), indent=2, ensure_ascii=False).encode())
+
+
+def write_private(path: str, content: bytes) -> None:
+    """Replace a file in one step, readable by this user only (0600)."""
+    tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(fd, 0o600)            # an old leftover .tmp may have looser bits
     with os.fdopen(fd, "wb") as f:
-        f.write(json.dumps(finite(data), indent=2, ensure_ascii=False).encode())
-    os.replace(tmp, CONFIG_PATH)
+        f.write(content)
+    os.replace(tmp, path)
 
 
 def _lock_down_data_dir() -> None:

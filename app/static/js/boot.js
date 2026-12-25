@@ -52,6 +52,7 @@ async function boot() {
   bindLevFilter();
   bindTradeAmount();
   bindKeysModal();
+  bindRestoreModal();
   bindNav();
   bindTabMenu();
   bindAccountMenu();
@@ -69,5 +70,6 @@ async function boot() {
   startLeverage();
   startTimers();
   startSessionTimer();
+  offerRestore();
 }
 boot();

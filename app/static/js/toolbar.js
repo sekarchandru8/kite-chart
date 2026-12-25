@@ -110,6 +110,35 @@ function bindTradeAmount() {
   });
 }
 
+/* ---------------- new PC: restore the copied login ---------------- */
+function bindRestoreModal() {
+  const modal = document.getElementById("restoreModal");
+  const pass = document.getElementById("restorePass");
+  const go = document.getElementById("btnRestoreGo");
+  const restore = async () => {
+    if (!pass.value || go.disabled) return;
+    go.disabled = true;
+    try {
+      await postJson("/api/keys/restore", { passphrase: pass.value });
+      CONFIG.kite = (await api("/api/config")).kite;
+      modal.classList.add("hidden");
+      toast("Login details restored. Now click Login.");
+      refreshAuth();
+    } catch (e) { toast(e.message); }
+    finally { go.disabled = false; pass.value = ""; }
+  };
+  go.addEventListener("click", restore);
+  pass.addEventListener("keydown", (e) => { if (e.key === "Enter") restore(); });
+  document.getElementById("btnRestoreSkip").addEventListener("click", () => modal.classList.add("hidden"));
+}
+async function offerRestore() {
+  if (POPOUT) return;
+  const s = await api("/api/status");
+  if (!s.can_restore) return;
+  document.getElementById("restoreModal").classList.remove("hidden");
+  document.getElementById("restorePass").focus();
+}
+
 /* ---------------- keys modal ---------------- */
 function bindKeysModal() {
   const modal = document.getElementById("keysModal");
@@ -125,6 +154,9 @@ function bindKeysModal() {
     const pw = document.getElementById("userPassword");
     pw.value = "";
     pw.placeholder = CONFIG.kite?.has_password ? "•••••• saved — leave blank to keep" : "";
+    const tp = document.getElementById("transferPass");
+    tp.value = "";
+    tp.placeholder = CONFIG.kite?.has_transfer ? "•••••• set — leave blank to keep" : "at least 8 characters";
     modal.classList.remove("hidden");
   });
   document.getElementById("btnKeysCancel").addEventListener("click", () => modal.classList.add("hidden"));
@@ -133,10 +165,11 @@ function bindKeysModal() {
     const api_secret = document.getElementById("apiSecret").value.trim();
     const user_id = document.getElementById("userId").value.trim();
     const password = document.getElementById("userPassword").value;
+    const passphrase = document.getElementById("transferPass").value;
     if (!api_key) return toast("Enter the API key");
     try {
       // blank secret/password/user_id = keep existing
-      await postJson("/api/keys", { api_key, api_secret, user_id, password });
+      await postJson("/api/keys", { api_key, api_secret, user_id, password, passphrase });
       CONFIG = await api("/api/config");     // refresh cached keys
       modal.classList.add("hidden");
       toast("Saved. Now click Login.");
