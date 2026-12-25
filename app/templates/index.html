@@ -14,13 +14,15 @@
           integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP"></script>
 </head>
 <body>
-  <!-- Top bar: auth + Kite list filters -->
+  <!-- Top bar. Shown: Zerodha Brokerage, Default TF, login, Amount, symbol search.
+       Everything marked "tucked" is hidden until "Filters" is clicked, but still
+       works with its saved value (the list and leverage filters stay applied). -->
   <header id="topbar">
     <div class="brand">Kite&nbsp;2×2</div>
     <button id="btnBrk" class="btn" title="Today's P&amp;L after Zerodha charges">Zerodha Brokerage</button>
 
     <!-- live RAM: this app, the account browser windows, the whole PC -->
-    <div id="memMeter" class="mem-meter" title="RAM">
+    <div id="memMeter" class="mem-meter tucked" title="RAM">
       <span class="mem-label">RAM</span>
       <span id="memApp" class="mem-app">–</span>
       <span id="memFfWrap" class="mem-ff hidden">Accounts <b id="memFf"></b></span>
@@ -28,7 +30,7 @@
       <span id="memSys" class="mem-sys"></span>
     </div>
 
-    <div class="group">
+    <div class="group tucked">
       <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
     </div>
 
@@ -40,13 +42,13 @@
     <div class="group">
       <span id="authStatus" class="pill pill-off">checking…</span>
       <span id="sessionTimer" class="pill session-timer hidden" title="time left before auto-logoff"></span>
-      <button id="btnKeys" class="btn">API keys</button>
+      <button id="btnKeys" class="btn tucked">API keys</button>
       <button id="btnLogin" class="btn btn-accent">Login</button>
       <button id="btnLogout" class="btn hidden">Logout</button>
     </div>
 
     <!-- Pages 1, 6, 3, 4: Kite list filters (LTP range applies to all four) -->
-    <div id="page1-controls" class="group filters">
+    <div id="page1-controls" class="group filters tucked">
       <label title="Which stocks Kite's lists rank: every NSE equity, or only F&amp;O stocks">Universe
         <select id="universe" class="tf-select">
           <option value="all">All NSE</option>
@@ -62,7 +64,7 @@
     </div>
 
     <!-- Leverage filter: every page (Static charts that fail are covered) -->
-    <div id="levFilter" class="group filters lev-filter">
+    <div id="levFilter" class="group filters lev-filter tucked">
       <label class="chk" title="Show only stocks whose intraday (MIS) leverage passes"><input id="levOn" type="checkbox" /> Leverage</label>
       <button id="levDir" class="btn sm" title="Switch: at or above (≥) / at or below (≤)">≥</button>
       <input id="levValue" type="number" min="1" step="0.25" title="Leverage, e.g. 4 or 3.83" />
@@ -73,7 +75,7 @@
     <!-- Intraday amount: each chart shows the qty this buys / shorts -->
     <div class="group filters">
       <label title="Your intraday amount. Each chart shows qty = amount × stock's MIS leverage ÷ price">Amount ₹ <input id="tradeAmt" type="number" min="0" step="1000" placeholder="e.g. 10000" /></label>
-      <label title="Shares subtracted from each chart's qty: qty = (amount ÷ price) × leverage − threshold">Threshold <input id="tradeThr" type="number" min="0" step="1" placeholder="0" /></label>
+      <label class="tucked" title="Shares subtracted from each chart's qty: qty = (amount ÷ price) × leverage − threshold">Threshold <input id="tradeThr" type="number" min="0" step="1" placeholder="0" /></label>
     </div>
 
     <!-- Page 2: manual symbol search -->
@@ -92,6 +94,7 @@
     </div>
 
     <div class="group">
+      <button id="btnFilters" class="btn" title="Show or hide the other settings: list filters, leverage, threshold, refresh, RAM, API keys">Filters ▾</button>
       <span id="tick" class="muted"></span>
     </div>
   </header>
@@ -194,6 +197,7 @@
         <input id="twofa" type="text" inputmode="numeric" autocomplete="off"
                maxlength="6" placeholder="123456" /></label>
       <div class="modal-actions">
+        <button id="btnLoginKeys" class="btn" title="Change the saved API keys, User ID or password">API keys</button>
         <button id="btnLoginCancel" class="btn">Cancel</button>
         <button id="btnLoginGo" class="btn btn-accent">Log in</button>
       </div>

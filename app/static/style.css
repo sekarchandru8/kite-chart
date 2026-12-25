@@ -234,7 +234,8 @@ select option { background: var(--panel2); color: var(--text); }
 .tab-menu label:has(input:disabled) { cursor: default; opacity: .6; }
 body.popout-mode #tabbar,
 body.popout-mode #defaultTfWrap { display: none; }
-.hidden { display: none !important; }
+.hidden,
+body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown by the Filters button */
 
 /* ---- page-2 search autocomplete ---- */
 .search-wrap { position: relative; }

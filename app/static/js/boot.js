@@ -47,6 +47,7 @@ async function boot() {
   // A hidden tab builds no charts at all (see buildPage).
   const shows = (n) => !POPOUT_STOCK && (!POPOUT_PAGE || POPOUT_PAGE === n) && !tabHidden(n);
   for (const n of PAGES) if (shows(n)) buildPage(n);
+  bindFiltersButton();
   bindFilters();
   bindLevFilter();
   bindTradeAmount();

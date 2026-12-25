@@ -1,4 +1,11 @@
 /* ---------------- filters UI ---------------- */
+// "Filters": show / hide the top bar's tucked-away controls. Hidden at every start.
+function bindFiltersButton() {
+  const btn = document.getElementById("btnFilters");
+  btn.addEventListener("click", () => {
+    btn.textContent = document.body.classList.toggle("show-filters") ? "Filters ▴" : "Filters ▾";
+  });
+}
 function bindFilters() {
   const min = document.getElementById("minPrice");
   const max = document.getElementById("maxPrice");
@@ -142,6 +149,10 @@ function bindKeysModal() {
   // Login (2FA) modal wiring.
   document.getElementById("btnLoginCancel").addEventListener("click",
     () => document.getElementById("loginModal").classList.add("hidden"));
+  document.getElementById("btnLoginKeys").addEventListener("click", () => {
+    document.getElementById("loginModal").classList.add("hidden");
+    document.getElementById("btnKeys").click();
+  });
   document.getElementById("btnLoginGo").addEventListener("click", submitLogin);
   document.getElementById("twofa").addEventListener("keydown",
     (e) => { if (e.key === "Enter") submitLogin(); });

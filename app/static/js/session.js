@@ -57,7 +57,7 @@ async function refreshAuth() {
   const badge = document.getElementById("authStatus");
   const loginBtn = document.getElementById("btnLogin");
   const logoutBtn = document.getElementById("btnLogout");
-  document.getElementById("btnKeys").textContent = s.has_keys ? "API keys ✓" : "API keys";
+  document.getElementById("btnKeys").classList.toggle("tucked", !!s.has_keys);   // always in view until saved
   logoutBtn.classList.toggle("hidden", !s.logged_in);
   loginBtn.classList.toggle("hidden", !!s.logged_in);
   if (!s.has_keys) {
