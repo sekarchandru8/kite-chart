@@ -149,6 +149,31 @@ apt_install() {     # apt_install PACKAGE...
     return 1
 }
 
+# ---- keyring --------------------------------------------------------------------
+# The app keeps the API secret and Zerodha password in the desktop's keyring;
+# with none they'd sit unencrypted in data/config.json. Light desktops may come
+# without one: add GNOME Keyring (works on any desktop). libpam-gnome-keyring
+# unlocks it with the normal login password.
+KEYRING_PKGS=(gnome-keyring libpam-gnome-keyring)
+NEW_KEYRING="$APP_DIR/data/.new-keyring"       # exists: installed, "log out and in" not shown yet
+DBUS_SERVICES=/usr/share/dbus-1/services
+has_keyring() {     # one that is running, or that starts when asked for
+    grep -qsE '^Name=(org\.freedesktop\.secrets|org\.kde\.kwalletd[0-9]*)[[:space:]]*$' "$DBUS_SERVICES"/*.service && return 0
+    busctl --user list 2>/dev/null | grep -qE '^(org\.freedesktop\.secrets|org\.kde\.kwalletd[0-9]*) '
+}
+
+install_system() {  # the packages the app needs, plus a keyring if there is none
+    if has_keyring; then apt_install "${APT_PKGS[@]}"; return; fi
+    echo ">> No keyring found: adding one, to keep your Zerodha login encrypted"
+    if apt_install "${APT_PKGS[@]}" "${KEYRING_PKGS[@]}"; then
+        touch "$NEW_KEYRING"
+        return 0
+    fi
+    # The app works without a keyring; it doesn't without the others.
+    apt_install "${APT_PKGS[@]}" || return 1
+    echo "   No keyring installed: the login will be kept in data/config.json (readable by you only)."
+}
+
 # ---- Python libraries -----------------------------------------------------------
 retry() {           # the network on a new PC can be flaky: 3 tries
     local n
@@ -259,7 +284,7 @@ do_setup() {
         return 1
     fi
     rm -f "$t"
-    apt_install "${APT_PKGS[@]}" || return 1
+    install_system || return 1
 
     # An environment from another PC, folder or Python version, or a broken one,
     # is replaced by a new one; the old one comes back if that fails.
@@ -292,6 +317,15 @@ fi
 if [ "${1:-}" = "--setup" ]; then
     # Running inside the terminal window opened below.
     if logged_setup; then
+        if [ -f "$NEW_KEYRING" ]; then
+            rm -f "$NEW_KEYRING"
+            echo
+            echo ">> A keyring was installed. LOG OUT of the desktop and back in once, then open"
+            echo "   Kite Chart: your normal login password then unlocks the keyring by itself."
+            echo "   Press Enter to close."
+            read -r _
+            exit 0
+        fi
         echo "Starting Kite Chart..."
         setsid bash "$SELF" --run >/dev/null 2>&1 < /dev/null &
         sleep 2

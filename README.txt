@@ -180,6 +180,9 @@ Login secrets (API secret, Zerodha password, access token)
   version left in config.json move into the keyring on the next start.
   The first time, KWallet may ask whether "Python keyring library" may use
   the wallet: allow it (the app waits up to 2 minutes for an answer).
+  Setup adds GNOME Keyring when the PC has no keyring at all, then asks you to
+  log out and in once, so that your login password unlocks it. (With automatic
+  desktop login it asks for its own password instead.)
   No keyring, or it refuses? The secrets stay in config.json (owner-only) as
   before, and data/kitechart.log says so. The Floorplan's config.json box
   shows where they are. To forget them, delete the entries named
