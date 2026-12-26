@@ -198,7 +198,7 @@ class AuthMixin(ServiceState):
     def auto_login(self, twofa: str) -> None:
         """Finish the login with the 2FA / app code the user typed. Uses the
         login Login already started; if there is none (or it is stale), sends
-        the User ID + password first, as before."""
+        the User ID + password first."""
         api_key, api_secret, user_id, password = self._login_creds()
         twofa = (twofa or "").strip()
         if not twofa:

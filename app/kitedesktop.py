@@ -1,17 +1,17 @@
-"""Kite 2×2 Charts — Kite-own version (desktop application).
+"""Kite 2×2 Charts (desktop application).
 
-Same app and layout as kitechartv7, but every stock list comes from Zerodha
-Kite itself instead of the nseindia.com website:
+Live 2×2 chart pages; every stock list comes from Zerodha Kite itself:
 
   * Top Gainers           (page 1)  biggest % rise vs previous close
   * Top Losers            (page 6)  biggest % fall vs previous close
   * Active Stock Gainers  (page 3)  most active (volume + value), top 4 gainers
   * Active Stock Losers   (page 4)  most active (volume + value), top 4 losers
-  * Static (page 2) and Watchlist (page 5) work as before
+  * Static (page 2)               your own symbols
+  * Watchlist (page 5)            your saved stocks, one chart at a time
 
 The lists are built from one Kite Connect quote sweep of the chosen universe
 (every NSE equity in Kite's instrument list, or only F&O stocks from Kite's
-NFO instruments). There is no NSE website access and no hidden browser window.
+NFO instruments).
 
 The Python side lives in the kitechart/ package (this file only starts it):
   * kitechart/store.py      JSON config store (data/config.json)

@@ -15,8 +15,7 @@ from .kite_client import KiteError, ServiceState, warn_throttled
 # =============================================================================
 # Kite's own market lists: Top Gainers / Top Losers / Most Active
 # =============================================================================
-# Every stock list in this version comes from Zerodha Kite Connect only — no
-# nseindia.com, no hidden browser window. KiteService.market() sweeps the chosen
+# Every stock list comes from Zerodha Kite Connect. KiteService.market() sweeps the chosen
 # universe with Kite's /quote API (500 instruments per call, Kite's 1 quote call
 # per second) and hands the raw replies to Rust (kitecore.Market), which ranks:
 #   * Top Gainers  (page 1): biggest % rise vs the previous close

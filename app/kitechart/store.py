@@ -218,8 +218,8 @@ def _clean_watchlist(v) -> list[dict]:
 # The API secret, the Zerodha password and the access token are kept in the
 # system keyring (KWallet / GNOME Keyring, through the `keyring` library), not
 # in config.json: there they are encrypted on disk and locked while you are
-# logged out of the desktop. config.json keeps "" in their place. Secrets an
-# older version left in config.json move into the keyring on the next start
+# logged out of the desktop. config.json keeps "" in their place. Secrets
+# found in config.json move into the keyring on the next start
 # (only once the keyring has them is the file blanked). With no usable keyring
 # they stay in config.json (owner-only), and the log says so.
 SECRET_FIELDS = ("api_secret", "password", "access_token", "transfer_key")
@@ -311,7 +311,7 @@ def _overlay_secrets(cfg: dict) -> None:
     k = cfg["kite"]
     for f in SECRET_FIELDS:
         in_file = k.get(f) or ""
-        if in_file:                              # an older version (or a keyring-less run) saved it there
+        if in_file:                              # saved there by a run without a keyring
             if in_file != _secrets.get(f, ""):
                 try:
                     vault.set(f, in_file)
@@ -327,7 +327,7 @@ def _overlay_secrets(cfg: dict) -> None:
 def _secrets_to_vault(data: dict, vault) -> dict:
     """Save changed secrets in the keyring; return what config.json gets
     (the same, secrets blanked). Never loses one: if the keyring refuses,
-    they all go to config.json as before. Caller holds _store_lock."""
+    they all go to config.json. Caller holds _store_lock."""
     global _rewrite_needed
     k = data["kite"]
     for f in SECRET_FIELDS:
@@ -378,8 +378,8 @@ def write_private(path: str, content: bytes) -> None:
 
 
 def _lock_down_data_dir() -> None:
-    """data/ (config + log) readable by this user only; fixes files saved by
-    older versions with 0664."""
+    """data/ (config + log) readable by this user only; fixes files
+    with looser permissions."""
     try:
         os.chmod(DATA_DIR, 0o700)
         for name in os.listdir(DATA_DIR):

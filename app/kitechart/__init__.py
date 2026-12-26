@@ -1,4 +1,4 @@
-"""Kite 2×2 Charts (Kite-own version): the Python side. Started by app/kitedesktop.py."""
+"""Kite 2×2 Charts: the Python side. Started by app/kitedesktop.py."""
 
 from .tls import use_system_certificates
 

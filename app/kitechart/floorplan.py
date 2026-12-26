@@ -554,7 +554,7 @@ def _floorplan_html() -> str:
         t = title.upper()
         svg.append(f'<g class="plate"><rect x="{x+14}" y="{y-10}" width="{len(t) * 8.5 + 20}" height="20" rx="3"/>'
                    f'<text x="{x+23}" y="{y+4}">{esc(t)}</text></g>')
-    svg.append(f'<text x="30" y="40" class="ttl">KITE CHART · KITE-OWN VERSION — PROJECT FLOORPLAN</text>'
+    svg.append(f'<text x="30" y="40" class="ttl">KITE CHART — PROJECT FLOORPLAN</text>'
                f'<text x="1470" y="40" class="dim" text-anchor="end">checked '
                f'{datetime.now(IST):%Y-%m-%d %H:%M:%S} IST · pid {os.getpid()} · :{F.port}</text></svg>')
 

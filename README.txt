@@ -1,18 +1,25 @@
-Kite 2x2 Charts — Kite-own version — Debian 13, Python + Rust
-=============================================================
+Kite 2x2 Charts — Debian 13, Python + Rust
+==========================================
 
-Same app and layout as kitechartv7, but every stock list comes from Zerodha
-Kite's own data. Nothing is read from the nseindia.com website, and there is no
-hidden browser window.
+A desktop app with 2x2 pages of live charts for Zerodha Kite. Every stock list,
+quote and candle comes from Zerodha Kite's own data, through Kite Connect.
 
-Open the app:  double-click "Kite Chart (Kite own)" (Kite Chart.desktop, in this folder)
+Open the app:  double-click "Kite Chart" (Kite Chart.desktop, in this folder)
 
 On the first double-click a terminal window opens and installs everything the
-app needs, compiles the Rust core, then opens the app. Later double-clicks open
-the app directly. Setup runs again automatically when requirements.txt or any
+app needs, with the Rust core (compiled only if wheels/ has no ready-built one),
+then opens the app. Later double-clicks open the app directly. Setup runs again automatically when requirements.txt or any
 Rust source changes, or the folder is copied to another PC or place.
-(This folder already has its own .venv with the Rust core built, so it opens
-straight away.)
+
+Top bar
+  Always shown: Zerodha Brokerage (today's P&L after charges), Default TF (the
+  timeframe of every chart), Login / Logout with the session countdown, and
+  Amount ₹ (each chart shows the qty it buys: amount x MIS leverage / price).
+  The Static tab adds the symbol search.
+  Filters ▾ shows the rest, and hides it again: Universe, Min / Max ₹, Min Vol,
+  Refresh, the Leverage filter, Threshold (shares taken off each qty), Refresh
+  page, the RAM meter and API keys. Hidden at every start; hidden or not, the
+  saved filter values apply.
 
 Tabs (left to right)
   Floorplan              a map of the whole project: what is connected to what,
@@ -25,9 +32,9 @@ Tabs (left to right)
   Active Stock Gainers   most active stocks (by volume and by traded value),
                          the 4 biggest % gainers among them
   Active Stock Losers    the same most-active pool, the 4 biggest % losers
-  Static                 your own symbols (search box), unchanged
-  Watchlist              your saved stocks, unchanged
-  Every tab can be popped out (⧉) or hidden (Tabs ▾), as before.
+  Static                 your own symbols (search box)
+  Watchlist              your saved stocks, one chart at a time
+  Every tab can be popped out (⧉) or hidden (Tabs ▾).
 
 How the lists are built (all from Kite Connect)
   1. Kite's instrument list gives every NSE equity (EQ series; BE/SM/GB...
@@ -43,11 +50,11 @@ How the lists are built (all from Kite Connect)
        Most active           the 20 highest-volume and the 20 highest-traded-value
                              stocks of the universe, then your Min ₹ / Max ₹, then
                              the biggest % gainers / losers
-  4. As before, each list then goes through the MIS-leverage check (and the
+  4. Each list then goes through the MIS-leverage check (and the
      Leverage filter when it's on): a stock without MIS leverage is skipped and
      the next one moves up.
 
-  Universe (toolbar, next to Min ₹)
+  Universe (Filters ▾, next to Min ₹)
     All NSE      every NSE equity in Kite's instrument list (default)
     F&O stocks   only stocks with futures, from Kite's NFO instrument list
                  (like the "F&O stocks" universe in Kite's own screener)
@@ -58,12 +65,6 @@ How the lists are built (all from Kite Connect)
   bar then shows "session YYYY-MM-DD".
 
   The lists need a Kite login (they are built from your Kite session).
-
-What was removed compared with kitechartv7
-  - the hidden NSE browser window and every nseindia.com request
-  - "Volume Gainers" (NSE's volume-spurts list); "Top Gainers" takes its place,
-    and the new "Top Losers" tab is added
-  - Rust nse.rs (NSE field-name parsing), replaced by kitelists.rs
 
 How Python and Rust split the work
   Python (app/kitechart/)   everything that talks to the outside world:
@@ -79,9 +80,7 @@ How Python and Rust split the work
       brokerage.rs    "Zerodha Brokerage" window: charges + net P&L
       ticks.rs        KiteTicker binary tick frames
       procmem.rs      top-bar RAM meter
-  JSON elsewhere uses Python's own json module. (orjson was dropped in
-  December 2026: it has unfixed memory-safety bugs, CVE-2026-111186 and
-  others, and the speed it gave is under 0.01% of one core here.)
+  JSON elsewhere uses Python's own json module.
 
 Folders and files
   Kite Chart.desktop      double-click launcher (calls launcher/KiteChart.sh)
@@ -176,8 +175,8 @@ Moving to another PC
 Login secrets (API secret, Zerodha password, access token)
   Kept in the system keyring (KWallet on KDE, else GNOME Keyring), under
   "Kite Chart (kiteownversion)": encrypted on disk, locked while you're logged
-  out of the desktop. config.json keeps "" in their place. Secrets an older
-  version left in config.json move into the keyring on the next start.
+  out of the desktop. config.json keeps "" in their place. Any secrets found in
+  config.json move into the keyring on the next start.
   The first time, KWallet may ask whether "Python keyring library" may use
   the wallet: allow it (the app waits up to 2 minutes for an answer).
   Setup adds GNOME Keyring when the PC has no keyring at all, then asks you to
@@ -292,9 +291,7 @@ Check the libraries for known security problems: done by itself once a
   nothing new. Two advisories are known and accepted, with the reasons in
   tools/audit.py: both in autobahn 19.11.2 (pinned exactly by kiteconnect),
   and both in its websocket *server*; the app only uses its client. The
-  Rust crates have none (chrono, flagged as unmaintained, was replaced by
-  a few lines of calendar maths in December 2026). PyO3, the Rust <-> Python bridge, is on
-  0.30 (moved up from 0.25 in December 2026: same output, same speed).
+  Rust crates have none.
 
 Checking a change: tools/ (see tools/README.txt) has the code checks
   (lint.py, including mypy type checking), test coverage
@@ -302,4 +299,4 @@ Checking a change: tools/ (see tools/README.txt) has the code checks
   profile of a logged-in live run on a fake account (profile.py), and a
   speed + output check of the Rust core (rust_bench.py).
 
-Uses port 5000 like kitechartv7, so run one of the two at a time.
+Uses port 5000 on this PC, so only one copy of the app can run at a time.

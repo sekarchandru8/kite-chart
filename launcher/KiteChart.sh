@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Kite 2x2 Charts (Kite-own version) — Debian launcher.
-# Every stock list comes from Zerodha Kite's own data (no NSE website).
+# Kite 2x2 Charts — Debian launcher.
 #
 # Double-click "Kite Chart.desktop" (or run this script). On the first run on a
 # PC it installs everything the app needs, then opens the app. Later runs skip
@@ -276,7 +275,7 @@ install_all() {
 
 do_setup() {
     local t="$APP_DIR/data/.link-test"
-    echo "=== Kite Chart (Kite-own version) — setup, $(date) ==="
+    echo "=== Kite Chart — setup, $(date) ==="
     # A USB stick (FAT / exFAT) can't hold a Python environment.
     if ! ln -sfn x "$t" 2>/dev/null; then
         echo "!! This folder is on a drive that can't run the app (a USB stick?)."
@@ -364,7 +363,7 @@ fi
 # Already running? The backend port is taken -> just tell the user.
 PORT="$(python3 -c "import json;print(json.load(open('data/config.json')).get('server',{}).get('port',5000))" 2>/dev/null || echo 5000)"
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
-    notify "Kite Chart is already running (port $PORT in use). Close the other Kite Chart (v7 or this Kite-own version) first."
+    notify "Kite Chart is already running (port $PORT in use). Close the other Kite Chart window first."
     exit 0
 fi
 

@@ -34,7 +34,7 @@ def main() -> None:
     start_server(port)
 
     webview.create_window(
-        "Kite 2×2 Charts — Kite own lists",
+        "Kite 2×2 Charts",
         f"http://127.0.0.1:{port}",
         width=1600,
         height=950,
