@@ -2,6 +2,10 @@
 
 A desktop app for Debian Linux that shows live 2×2 pages of stock charts from **Zerodha Kite**: top gainers, top losers, most active stocks and your own picks, with indicators and ready-worked intraday quantities. Built with Python and Rust.
 
+![Kite 2×2 Charts: the Top Gainers page with four live charts](docs/images/top-gainers.png)
+
+*The pictures on this page use a made-up demo market: the DEMO stocks, prices and quantities aren't real.*
+
 > [!IMPORTANT]
 > **A paid Kite Connect API subscription from Zerodha (₹500 per month) is required.** The app doesn't work without it.
 
@@ -61,6 +65,45 @@ A login lasts 8 hours, or until 06:00 IST, when Zerodha ends every login.
 
 ## Using the app
 
+### Your first few minutes
+
+1. Click **Login** and type your code. The status beside it changes to **live**.
+2. Type the money you want to use in **Amount ₹**. Every chart then shows a **Qty**.
+3. Open **Top Gainers**. The four charts fill by themselves and follow the market.
+4. Choose a timeframe for all charts in **Default TF**, or for one chart in its own menu.
+5. Click **Filters ▾** to set the price range, volume and leverage you want.
+6. To follow a stock of your own, add it in **Watchlist**, or search for it in **Static**.
+
+### Reading a chart
+
+The picture at the top of this page shows four of these.
+
+| On the chart | What it means |
+|---|---|
+| **DEMO150** | The stock's symbol. Double-click it to copy it. |
+| **5.00x** | The stock's intraday (MIS) leverage |
+| **5m** | This chart's timeframe, from 1 minute to 1 month |
+| **Qty 122** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold |
+| **⏱ 2:40** | Time left until the current candle closes |
+| **Vol 2.61M +5.92%** | Volume so far today, and the change from the previous close |
+| **OPEN** | Today's opening price (yellow dashed line) |
+| **UC / LC** | Today's upper and lower circuit limits (red lines, when in view) |
+| **● frozen** | You moved or zoomed this chart, so it stopped following the live candle. Click **⟳** to return to live. |
+
+The buttons along the top of each chart:
+
+| Button | What it does |
+|---|---|
+| **SMA** | Moving averages of 10, 20, 50, 100 and 200 candles |
+| **VOL** | Volume bars |
+| **VP** | Volume profile: how much was traded at each price |
+| **VWAP** | Volume-weighted average price, with its upper (UB) and lower (LB) bands |
+| **FVG** | Fair value gaps |
+| **OB** | Order blocks |
+| **⊞** | Opens the stock in its own tab, with 1m, 5m, 15m and 1D charts |
+| **＋ / －** | Zooms in or out |
+| **⟳** | Refreshes the chart and returns to the live candle |
+
 ### Tabs
 
 | Tab | What it shows |
@@ -70,19 +113,42 @@ A login lasts 8 hours, or until 06:00 IST, when Zerodha ends every login.
 | **Top Losers** | The 4 biggest % losers against the previous close |
 | **Active Stock Gainers** | The 4 biggest % gainers among the most active stocks |
 | **Active Stock Losers** | The 4 biggest % losers among the most active stocks |
-| **Static** | Your own symbols, picked with the search box |
+| **Static** | Up to 4 symbols of your own. Search for one, choose Chart 1 to 4, then click **Search**. |
 | **Watchlist** | Your saved stocks, one chart at a time |
 
-Click **⧉** on a tab to open it in its own window. **Tabs ▾** hides or shows tabs.
+Click **⧉** on a tab to open it in its own window. **Tabs ▾** hides or shows tabs. **Accounts ▾** opens a Zerodha account in Microsoft Edge, if you have it installed.
 
-### Top bar
+Before 09:15 and on holidays, the lists show the last trading session.
 
-- **Always shown:** Zerodha Brokerage, Default TF (the timeframe of every chart), Login / Logout and Amount ₹. The Static tab adds the symbol search.
-- **Filters ▾** shows the rest: Universe, Min / Max ₹, Min Vol, Refresh, Leverage, Threshold, Refresh page, the RAM meter and API keys.
+### Filters
+
+![The top bar with Filters open](docs/images/filters.png)
+
+The top bar normally shows only Zerodha Brokerage, Default TF, Login / Logout and Amount ₹. Click **Filters ▾** for the rest:
+
+| Setting | What it does |
+|---|---|
+| **Universe** | Ranks all NSE equities, or only F&O stocks |
+| **Min ₹ / Max ₹** | Only lists stocks in this price range |
+| **Min Vol** | The lowest day volume for Top Gainers and Top Losers |
+| **Refresh** | How often the lists are updated, in seconds |
+| **auto** | Applies a change at once. Without it, click **Apply**. |
+| **Leverage** | Only shows stocks with at least (≥) or at most (≤) this MIS leverage |
+| **Threshold** | Shares taken off every Qty, as a safety margin |
+| **⟳ Refresh page** | Reloads every chart on the page |
+| **API keys** | Your Zerodha details, and the passphrase for a new PC |
 
 The filters are hidden each time the app starts, but **their saved values still apply**. A stock without MIS leverage is always skipped in the four lists.
 
-Before 09:15 and on holidays, the lists show the last trading session.
+### Watchlist
+
+![The Watchlist page: one large chart and the saved stocks](docs/images/watchlist.png)
+
+Type a symbol in **Add symbol** to save it. Click a stock in the list to chart it, or **✕** to remove it. Last price, change and volume keep updating.
+
+### Zerodha Brokerage
+
+This button opens a window with today's profit or loss after Zerodha's charges, worked out from your trades of the day.
 
 ## Moving to another PC
 

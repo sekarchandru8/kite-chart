@@ -63,6 +63,7 @@ Kite Chart.desktop      double-click launcher (calls launcher/KiteChart.sh)
 README.md               install and use the app
 DEVELOPMENT.md          this file
 LICENSE                 MIT licence
+docs/images/            the README's pictures (made-up demo market)
 app/
   kitedesktop.py        starts the app (the launcher runs this)
   kitechart/            the Python side, one file per job:
