@@ -4,6 +4,20 @@ Kite 2x2 Charts — Debian 13, Python + Rust
 A desktop app with 2x2 pages of live charts for Zerodha Kite. Every stock list,
 quote and candle comes from Zerodha Kite's own data, through Kite Connect.
 
+Unofficial: this app is not made, endorsed or supported by Zerodha. "Zerodha"
+and "Kite" are Zerodha's names. It shows market data only and is not financial
+advice; check prices, quantities and charges in Kite before you trade.
+
+What you need
+  - Debian 13 with a desktop, and an internet connection
+  - a Zerodha account
+  - a paid Kite Connect API subscription from Zerodha: Rs 500 per month (the
+    "Connect" plan, price checked December 2026). The app doesn't work without
+    it: the free "Personal" plan has no live prices or past candles. Sign up at
+    https://developers.kite.trade, create an app there with the redirect URL
+    http://127.0.0.1:5000/callback, then enter its API key and API secret in
+    the API keys box
+
 Open the app:  double-click "Kite Chart" (Kite Chart.desktop, in this folder)
 
 On the first double-click a terminal window opens and installs everything the
@@ -85,6 +99,7 @@ How Python and Rust split the work
 Folders and files
   Kite Chart.desktop      double-click launcher (calls launcher/KiteChart.sh)
   README.txt              this file
+  LICENSE                 MIT licence
   app/
     kitedesktop.py        starts the app (the launcher runs this)
     kitechart/            the Python side, one file per job:
@@ -300,3 +315,7 @@ Checking a change: tools/ (see tools/README.txt) has the code checks
   speed + output check of the Rust core (rust_bench.py).
 
 Uses port 5000 on this PC, so only one copy of the app can run at a time.
+
+Licence: MIT (see LICENSE): free to use, change and share, with no warranty.
+  The chart library in app/static/vendor/ is TradingView's lightweight-charts,
+  under Apache-2.0 (see its LICENSE file there).
