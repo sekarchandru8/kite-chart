@@ -41,5 +41,5 @@ and Zerodha are never touched. Only `rust_bench.py record` (and
 app/tests/live_check.py) talk to Zerodha, read-only. Results are kept in
 data/tools/ (never in git).
 
-Also: app/tests/ (the automated tests, see the main README) and
+Also: app/tests/ (the automated tests, see DEVELOPMENT.md) and
 app/tests/live_check.py (a read-only check against the real Zerodha).
