@@ -116,7 +116,7 @@ The buttons along the top of each chart:
 | **Static** | Up to 4 symbols of your own. Search for one, choose Chart 1 to 4, then click **Search**. |
 | **Watchlist** | Your saved stocks, one chart at a time |
 
-Click **⧉** on a tab to open it in its own window. **Tabs ▾** hides or shows tabs. **Accounts ▾** opens a Zerodha account in Microsoft Edge, if you have it installed.
+Click **⧉** on a tab to open it in its own window. **Tabs ▾** hides or shows tabs. **Accounts ▾** opens Kite in Microsoft Edge (or Firefox, if Edge isn't installed), with up to three Zerodha accounts signed in side by side.
 
 Before 09:15 and on holidays, the lists show the last trading session.
 
