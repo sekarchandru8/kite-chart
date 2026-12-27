@@ -24,6 +24,16 @@
 # ./data/setup.log; app output goes to ./data/kitechart.log.
 
 set -u
+
+# Debian only: stop on any other system before anything is created or installed.
+OS_ID="$(. /etc/os-release 2>/dev/null; echo "${ID:-}")"
+if [ "$OS_ID" != debian ]; then
+    msg="Kite Chart only works on Debian Linux. This system is: ${OS_ID:-unknown}. Nothing was installed."
+    command -v notify-send >/dev/null && notify-send -i dialog-error "Kite Chart" "$msg"
+    echo "$msg" >&2
+    exit 1
+fi
+
 # Layout: this script lives in launcher/; APP_DIR is the project folder above it
 #   app/ (Python), kitecore/ (Rust), launcher/ (this + icon), data/ (config + log),
 #   .venv/, wheels/

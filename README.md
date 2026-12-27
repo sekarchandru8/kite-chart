@@ -7,6 +7,9 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 *The pictures on this page use a made-up demo market: the DEMO stocks, prices and quantities aren't real.*
 
 > [!IMPORTANT]
+> **This app only works on Debian Linux (Debian 13).** Windows, macOS and other Linux distributions are not supported.
+
+> [!IMPORTANT]
 > **A paid Kite Connect API subscription from Zerodha (₹500 per month) is required.** The app doesn't work without it.
 
 > [!NOTE]
@@ -26,7 +29,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 
 ## What you need
 
-- Debian 13 with a desktop, and an internet connection
+- **Debian 13** with a desktop (no other operating system is supported), and an internet connection
 - A Zerodha account
 - The **Connect** plan of [Kite Connect](https://developers.kite.trade): ₹500 per month (price checked December 2026). The free Personal plan has no live prices or past candles.
 
