@@ -214,7 +214,7 @@ Before 09:15 and on holidays, the lists show the last trading session.
 
 ![The top bar with Filters open](docs/images/filters.png)
 
-The top bar normally shows only Zerodha Brokerage, the RAM meter, Default TF, **API keys** (your Zerodha details, and the passphrase for a new PC), Login / Logout and Amount ₹. Click **Filters ▾** for the rest:
+The top bar normally shows only Zerodha Brokerage, **⟳ Refresh page** (reloads every chart on the page), the RAM meter, Default TF, **API keys** (your Zerodha details, and the passphrase for a new PC), Login / Logout and Amount ₹. Click **Filters ▾** for the rest:
 
 | Setting | What it does |
 |---|---|
@@ -225,7 +225,6 @@ The top bar normally shows only Zerodha Brokerage, the RAM meter, Default TF, **
 | **auto** | Applies a change at once. Without it, click **Apply**. |
 | **Leverage** | Only shows stocks with at least (≥) or at most (≤) this MIS leverage |
 | **Threshold** | Shares taken off every Qty, as a safety margin |
-| **⟳ Refresh page** | Reloads every chart on the page |
 
 The filters are hidden each time the app starts, but **their saved values still apply**. A stock without MIS leverage is always skipped in the four lists.
 
