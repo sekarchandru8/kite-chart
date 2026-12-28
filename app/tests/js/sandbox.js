@@ -102,7 +102,7 @@ function makePanel(page, { interval = "5minute", candles = [], ...extra } = {}) 
   Object.assign(p, {
     state: { symbol: "SBIN", interval, indicators: {} },
     el: fakeElement(), legendVol: fakeElement(), legendBody: fakeElement(),
-    legendToggle: fakeElement(), qtyEl: fakeElement(), volStats: fakeElement(),
+    legendToggle: fakeElement(), qtyEl: fakeElement(), lockEl: fakeElement(), volStats: fakeElement(),
     timerEl: fakeElement(), unfiltered: false, lev: undefined, _legendOpen: false,
     candles, _candleMap: new Map(candles.map((c) => [c.time, c])),
   }, extra);

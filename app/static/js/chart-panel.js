@@ -5,8 +5,8 @@ class ChartPanel {
     this.gridEl = gridEl;        // the page grid to render into
     // On a stock tab: own (unsaved) state.
     this.stock = stock;
-    // Stock tabs and the watchlist: never hidden by the leverage filter or
-    // the frozen-price check.
+    // Stock tabs and the watchlist: never hidden by the leverage filter, nor
+    // labelled by the frozen-price check.
     this.unfiltered = unfiltered;
     this.candles = [];
     this._applying = false;      // guard: programmatic range changes
@@ -31,6 +31,7 @@ class ChartPanel {
         <span class="lev-badge" title="Intraday (MIS) leverage — refreshed every 5 min"></span>
         <span class="new-badge">● NEW</span>
         <span class="frozen-badge">● frozen</span>
+        <span class="lock-badge"></span>
         <select class="tf-select">
           ${TF.map(([k, l]) => `<option value="${k}" ${k === this.state.interval ? "selected" : ""}>${l}</option>`).join("")}
         </select>
@@ -62,6 +63,7 @@ class ChartPanel {
     this.overlay = el.querySelector(".overlay");
     this.symEl = el.querySelector(".sym");
     this.levEl = el.querySelector(".lev-badge");
+    this.lockEl = el.querySelector(".lock-badge");
     this.lev = undefined;        // MIS leverage: number, null = none, undefined = not fetched yet
     this.qtyEl = el.querySelector(".qty-badge");
     this.legendVol = el.querySelector(".legend-vol");

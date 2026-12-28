@@ -14,12 +14,12 @@ const IST_OFFSET = 5.5 * 3600; // shift UTC->IST so axis labels read IST
 const MKT_OPEN_SEC = 9 * 3600 + 15 * 60;    // 09:15
 const MKT_CLOSE_SEC = 15 * 3600 + 30 * 60;  // 15:30
 
-// A chart whose price hasn't moved this long in the session is hidden.
+// A chart whose price hasn't moved this long in the session gets a label saying so.
 const LTP_FREEZE_SECS = 15 * 60;
 // Live ticks repaint a chart at most this often (Kite sends ~1 tick/s per stock).
 const LIVE_RENDER_MS = 250;
 // Latest epoch any charted stock's price moved — tells a trading day from a
-// holiday, when every price sits still and nothing should be hidden.
+// holiday, when every price sits still and nothing should be labelled.
 let lastMarketMove = 0;
 function noteMarketMove(epoch) { if (epoch > lastMarketMove) lastMarketMove = epoch; }
 

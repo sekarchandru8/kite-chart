@@ -8,8 +8,9 @@
 ChartPanel._addMethods({
   /* ---- frozen-price check ----
      A stock whose last traded price hasn't moved for LTP_FREEZE_SECS during the
-     session (circuit-locked, halted, no trades) is hidden, and comes back on its
-     first price change. Outside 09:15-15:30 nothing counts as frozen. */
+     session (circuit-locked, halted, no trades) stays on screen with a label
+     ("Lower circuit" when it sits at that limit), cleared by its first price
+     change. Outside 09:15-15:30 nothing counts as frozen. */
   _resetLtpClock() {
     this._lastLtp = undefined;
     this._ltpChangedAt = null;   // epoch the price last moved; null = unknown
@@ -18,7 +19,7 @@ ChartPanel._addMethods({
   },
 
   // After a full load, work out from the bars when the price last moved, so a
-  // stock that was already stuck is hidden at once, not 15 min from now.
+  // stock that was already stuck is labelled at once, not 15 min from now.
   _seedLtpClock() {
     const last = this.candles[this.candles.length - 1];
     if (!last) return;
@@ -52,16 +53,21 @@ ChartPanel._addMethods({
   },
 
   _checkFrozen() {
-    let frozen = false;
+    let label = "";
     const now = nowSec();
     if (!this.unfiltered && this.state.symbol && this._ltpChangedAt != null && marketOpen(now)) {
       const sessionStart = now - (istSecOfDay(now) - MKT_OPEN_SEC);
       // No chart has moved since 09:15 -> exchange holiday or a late start:
       // nothing is "frozen", the market just isn't trading.
-      frozen = lastMarketMove >= sessionStart
-        && now - Math.max(this._ltpChangedAt, sessionStart) >= LTP_FREEZE_SECS;
+      const since = Math.max(this._ltpChangedAt, sessionStart);
+      if (lastMarketMove >= sessionStart && now - since >= LTP_FREEZE_SECS) {
+        const c = this.circuits || {};
+        const at = (limit) => limit > 0 && Math.abs(this._lastLtp - limit) < 0.005;
+        const why = at(c.lower) ? "Lower circuit: no" : at(c.upper) ? "Upper circuit: no" : "No";
+        label = `${why} price move since ${istClock(since).slice(0, 5)}`;
+      }
     }
-    this.el.classList.toggle("ltp-frozen", frozen);
+    if (this.lockEl.textContent !== label) this.lockEl.textContent = label;
   },
 
   // Fast live tick: nudge the forming (last) candle to the latest traded price
@@ -69,7 +75,7 @@ ChartPanel._addMethods({
   applyLtp(price, dayVolume) {
     if (!this.candles.length || price == null) return;
     this._tickAt = nowSec();   // live data newer than any Kite reply fetched before this
-    this._noteLtp(price);   // before the session gate: a move un-hides at once
+    this._noteLtp(price);   // before the session gate: a move clears the label at once
     const secs = INTERVAL_SECS[this.state.interval];   // intraday only
     let last = this.candles[this.candles.length - 1];
     const nowEpoch = Math.floor(nowSec());               // backend IST clock

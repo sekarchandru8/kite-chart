@@ -89,24 +89,32 @@ test("ticks outside 09:15-15:30, or for a bar from an earlier day, change nothin
   assert.equal(JSON.stringify(p.candles), before);
 });
 
-test("frozen-price check: hidden after 15 minutes without a price change, back on the next move", () => {
+test("frozen-price check: labelled after 15 minutes without a price change, cleared by the next move", () => {
   const page = freshPage();
   const p = makePanel(page);
   page.setNow(ist(2026, 12, 22, 10, 0));
   p._noteLtp(100);
-  const frozen = () => p.el.classList.contains("ltp-frozen");
+  const label = () => p.lockEl.textContent;
   page.setNow(ist(2026, 12, 22, 10, 14, 59)); p._checkFrozen();
-  assert.equal(frozen(), false);
+  assert.equal(label(), "");
   page.setNow(ist(2026, 12, 22, 10, 15)); p._checkFrozen();
-  assert.equal(frozen(), true);
-  p._noteLtp(100);                             // same price: still frozen
-  assert.equal(frozen(), true);
-  p._noteLtp(100.05);
-  assert.equal(frozen(), false);
-  const all = makePanel(page, { unfiltered: true });   // stock tabs / watchlist never hide
+  assert.equal(label(), "No price move since 10:00");
+  p.circuits = { lower: 100, upper: 150 }; p._checkFrozen();
+  assert.equal(label(), "Lower circuit: no price move since 10:00");
+  p.circuits = { lower: 50, upper: 100 }; p._checkFrozen();
+  assert.equal(label(), "Upper circuit: no price move since 10:00");
+  p._noteLtp(100);                       // same price: still stuck
+  assert.equal(label(), "Upper circuit: no price move since 10:00");
+  page.setNow(ist(2026, 12, 22, 15, 30)); p._checkFrozen();   // session over
+  assert.equal(label(), "");
+  page.setNow(ist(2026, 12, 22, 11, 0)); p._checkFrozen();
+  assert.notEqual(label(), "");
+  p._noteLtp(99.95);
+  assert.equal(label(), "");
+  const all = makePanel(page, { unfiltered: true });   // stock tabs / watchlist: no label
   all._noteLtp(5);
-  page.setNow(ist(2026, 12, 22, 11, 0)); all._checkFrozen();
-  assert.equal(all.el.classList.contains("ltp-frozen"), false);
+  page.setNow(ist(2026, 12, 22, 12, 0)); all._checkFrozen();
+  assert.equal(all.lockEl.textContent, "");
 });
 
 test("red lines at 10% and 19.75% either side of the open, gone when there is no open", () => {
