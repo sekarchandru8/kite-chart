@@ -392,14 +392,18 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
   color: #4fc3f7;
   background: rgba(19, 23, 34, .85);
   border: 2px solid #4fc3f7;
-  font-size: 16px;           /* fits between the newest candle and the labels */
+  font-size: 28px;
+  text-align: center;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.1;
   padding: 2px 8px;
   border-radius: 6px;
   white-space: nowrap;
   user-select: none;
 }
+/* "Qty" above the number, not beside it: narrow enough to fit between the
+   newest candle and the line labels */
+.qty-badge::before { content: "Qty"; display: block; font-size: 12px; }
 .qty-badge:empty { display: none; }
 #tradeAmt { width: 90px; }
 #tradeThr { width: 60px; }

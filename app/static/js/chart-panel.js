@@ -261,7 +261,7 @@ class ChartPanel {
     const thr = Math.max(0, +CONFIG.nse.trade_threshold || 0);
     const full = Math.floor((amt / price) * lev + 1e-9);
     const qty = Math.max(0, full - thr);
-    set("textContent", `Qty ${qty}`);
+    set("textContent", String(qty));   // style.css puts "Qty" above it
     // Sit left of the price axis, whatever its width, and of the line labels
     // beside it ("+19.75%", "VWAP UB ..."), which it would cover.
     try {

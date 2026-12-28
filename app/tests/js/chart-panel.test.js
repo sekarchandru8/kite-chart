@@ -147,7 +147,7 @@ test("qty badge: (amount / price) x leverage, minus the threshold, clear of the 
   const p = makePanel(page, { lev: 4, chart: { priceScale: () => ({ width: () => 60 }) } });
   p._lastLtp = 812.35;
   p.updateQty();                               // floor(100000 / 812.35 * 4) = 492, minus 2
-  assert.equal(p.qtyEl.textContent, "Qty 490");
+  assert.equal(p.qtyEl.textContent, "490");
   assert.equal(p.qtyEl.style.right, "182px");
   assert.match(p.qtyEl.title, /^Buy \/ short qty: .* = 492 − threshold 2 = 490 shares/);
   p.lev = null; p.updateQty();                 // Zerodha gave no MIS leverage
