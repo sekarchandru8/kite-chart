@@ -156,6 +156,28 @@ test("qty badge: (amount / price) x leverage, minus the threshold, clear of the 
   assert.equal(p.qtyEl.textContent, "");
 });
 
+test("qty badge after the close: stays on Kite's last price when a candle's close differs", () => {
+  const page = freshPage({ trade_amount: 10000, trade_threshold: 0 });
+  page.setNow(ist(2026, 12, 22, 16, 0));
+  const p = makePanel(page, { lev: 4.32, candles: [barAt(ist(2026, 12, 22, 15, 25), 440, 441, 439, 439.7, 10)] });
+  const qty = () => p.qtyEl.textContent;
+  p._seedLtpClock();
+  assert.equal(qty(), "98");                   // only the candle known so far
+  p.applyLtp(452);
+  assert.equal(qty(), "95");
+  p._noteLtp(439.7);                           // the 30 s candle refresh
+  assert.equal(qty(), "95");
+  p._seedLtpClock();                           // a full reload
+  assert.equal(qty(), "95");
+  p.applyLtp(439.7);                           // Kite moves to a price the candle already had
+  assert.equal(qty(), "98");
+  page.setNow(ist(2026, 12, 23, 10, 0));       // market open: the newest price, whichever brings it
+  p._noteLtp(432);
+  assert.equal(qty(), "100");
+  p._resetLtpClock();                          // another stock: the old price is forgotten
+  assert.equal(qty(), "");
+});
+
 // ---- legend and price-axis titles -------------------------------------------
 function legendPanel(page) {
   const start = ist(2026, 12, 22, 9, 15);

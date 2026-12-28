@@ -250,7 +250,9 @@ class ChartPanel {
   // live price — never the leverage filter's threshold value.
   updateQty() {
     const amt = +CONFIG.nse.trade_amount || 0;
-    const price = this._lastLtp;
+    // Once the market closes, Kite's last price and the last candle's close can
+    // differ, and both keep arriving: stay on Kite's, or the qty flips.
+    const price = marketOpen(nowSec()) ? this._lastLtp : this._kiteLtp ?? this._lastLtp;
     const lev = this.lev;
     // Runs on every price change: touch the badge only where something changed.
     const q = this.qtyEl, set = (k, v) => { if (q[k] !== v) q[k] = v; };

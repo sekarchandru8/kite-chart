@@ -13,6 +13,7 @@ ChartPanel._addMethods({
      change. Outside 09:15-15:30 nothing counts as frozen. */
   _resetLtpClock() {
     this._lastLtp = undefined;
+    this._kiteLtp = undefined;   // last price Kite itself sent (tick or poll), never a candle's close
     this._ltpChangedAt = null;   // epoch the price last moved; null = unknown
     this._checkFrozen();
     this.updateQty();
@@ -75,7 +76,10 @@ ChartPanel._addMethods({
   applyLtp(price, dayVolume) {
     if (!this.candles.length || price == null) return;
     this._tickAt = nowSec();   // live data newer than any Kite reply fetched before this
+    const moved = price !== this._kiteLtp;
+    this._kiteLtp = price;
     this._noteLtp(price);   // before the session gate: a move clears the label at once
+    if (moved) this.updateQty();   // also when a candle's close already had this price
     const secs = INTERVAL_SECS[this.state.interval];   // intraday only
     let last = this.candles[this.candles.length - 1];
     const nowEpoch = Math.floor(nowSec());               // backend IST clock
