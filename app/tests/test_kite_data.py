@@ -193,13 +193,11 @@ class QuoteTests(KiteDataCase):
         self.assertEqual(set(q), {"SBIN"})
         self.assertEqual((q["SBIN"]["ltp"], q["SBIN"]["volume"]), (1050.0, 9_000_000))
 
-    def test_todays_open_only_once_today_has_traded(self):
-        today = datetime.now(IST).date()
-        q = {"ohlc": {"open": 101}, "last_trade_time": datetime.combine(today, datetime.min.time()).replace(hour=9, minute=8)}
-        self.assertEqual(kite_quotes.QuotesMixin._today_open(q, today), 101)
-        q["last_trade_time"] -= timedelta(days=1)                  # still yesterday's (before the auction)
-        self.assertIsNone(kite_quotes.QuotesMixin._today_open(q, today))
-        self.assertIsNone(kite_quotes.QuotesMixin._today_open({"ohlc": {"open": 1}}, today))
+    def test_open_is_the_last_sessions_until_today_has_traded(self):
+        # The fake quotes' last trade is on self.day, whatever today is.
+        self.assertEqual(self.svc.circuits("SBIN")["open"], self.svc.quotes_many(["SBIN"])["SBIN"]["open"])
+        self.assertGreater(self.svc.circuits("SBIN")["open"], 0)
+        self.assertIsNone(kite_quotes.QuotesMixin._session_open({}))
 
     def test_circuits_cached_then_refreshed_in_one_call(self):
         a = self.svc.circuits_many(["SBIN", "INFY"])

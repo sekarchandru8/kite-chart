@@ -406,6 +406,17 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
 #tradeThr { width: 60px; }
 .frozen-badge { color: #f0b90b; font-size: 11px; display: none; }
 .panel.frozen .frozen-badge { display: inline; }
+/* price stuck 15 min: at a circuit limit, halted or not trading */
+.lock-badge {
+  color: #fff;
+  background: #b3261e;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.lock-badge:empty { display: none; }
 
 /* highlight a chart whose stock was just swapped in */
 .new-badge {
@@ -436,16 +447,13 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
 .spacer { flex: 1; }
 
 .chart-wrap { position: relative; flex: 1; min-height: 0; }
-/* Static chart whose stock fails the leverage filter, or any chart whose price
-   has been frozen 15 min: shown empty until it qualifies again */
+/* Static chart whose stock fails the leverage filter: shown empty until it
+   qualifies again */
 .panel.lev-out .chart-wrap,
 .panel.lev-out .sym,
 .panel.lev-out .lev-badge,
-.panel.lev-out .qty-badge,
-.panel.ltp-frozen .chart-wrap,
-.panel.ltp-frozen .sym,
-.panel.ltp-frozen .lev-badge,
-.panel.ltp-frozen .qty-badge { visibility: hidden; }
+.panel.lev-out .lock-badge,
+.panel.lev-out .qty-badge { visibility: hidden; }
 .chart-wrap canvas.overlay {
   position: absolute;
   inset: 0;

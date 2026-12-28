@@ -5,12 +5,10 @@ all through one gate that keeps to Kite's 1 quote call per second."""
 from __future__ import annotations
 
 import time
-from datetime import datetime
 
 from kiteconnect.exceptions import TokenException
 
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
-from .store import IST
 from .kite_client import KiteError, ServiceState, _nse_key, _split_fresh, warn_throttled
 
 
@@ -97,12 +95,11 @@ class QuotesMixin(ServiceState):
             except Exception as e:
                 warn_throttled("quote:refresh", f"quote refresh failed, keeping last known prices: {e}")
                 raw = {}                         # quote hiccup: keep last known
-            today = datetime.now(IST).date()
             for s, key in keys.items():
                 q = raw.get(key) or {}
                 lim = {"upper": q.get("upper_circuit_limit") or None,
                        "lower": q.get("lower_circuit_limit") or None,
-                       "open": self._today_open(q, today)}
+                       "open": self._session_open(q)}
                 if lim["upper"] or lim["lower"]:
                     self._circuits[s] = (now, lim)
                 elif s in self._circuits:
@@ -119,7 +116,6 @@ class QuotesMixin(ServiceState):
         kite = self._client()
         self._quote_wait()
         raw = self._call("Quote", kite.quote, list(keys.values()))
-        today = datetime.now(IST).date()
         out = {}
         for s, key in keys.items():
             q = raw.get(key)
@@ -127,7 +123,7 @@ class QuotesMixin(ServiceState):
                 continue
             out[s] = {
                 "ltp": q.get("last_price"),
-                "open": self._today_open(q, today) or (q.get("ohlc") or {}).get("open") or None,
+                "open": self._session_open(q),
                 "volume": q.get("volume"),
             }
         return out
@@ -190,18 +186,10 @@ class QuotesMixin(ServiceState):
         return out
 
     @staticmethod
-    def _today_open(q: dict, today) -> float | None:
-        """Today's opening price from a quote, or None if it isn't set yet.
-        NSE fixes it in the 09:00-09:08 pre-open auction, well before 09:15.
-        Until then the quote's ohlc.open is still the previous session's, so
-        only trust it once the last trade (the auction match) is from today."""
-        ltt = q.get("last_trade_time")
-        if not isinstance(ltt, datetime):
-            return None
-        if ltt.tzinfo is not None:               # Kite sends naive IST; be safe
-            ltt = ltt.astimezone(IST)
-        if ltt.date() != today:
-            return None
+    def _session_open(q: dict) -> float | None:
+        """The opening price from a quote: today's once the 09:00-09:08 pre-open
+        auction has set it; before that (and on holidays) the last session's,
+        matching the last price and volume, which are the last session's too."""
         return (q.get("ohlc") or {}).get("open") or None
 
     def _quote_wait(self) -> None:

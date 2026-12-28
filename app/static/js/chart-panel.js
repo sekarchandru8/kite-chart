@@ -5,8 +5,8 @@ class ChartPanel {
     this.gridEl = gridEl;        // the page grid to render into
     // On a stock tab: own (unsaved) state.
     this.stock = stock;
-    // Stock tabs and the watchlist: never hidden by the leverage filter or
-    // the frozen-price check.
+    // Stock tabs and the watchlist: never hidden by the leverage filter, nor
+    // labelled by the frozen-price check.
     this.unfiltered = unfiltered;
     this.candles = [];
     this._applying = false;      // guard: programmatic range changes
@@ -16,9 +16,8 @@ class ChartPanel {
     this.smaSeries = [];
     this.circuits = null;        // { upper, lower, open } from /api/candles
     this._placeOnShow = null;    // goLive flag for a load that happened while hidden
-    this.ucLine = null;          // red price-line: upper circuit
-    this.lcLine = null;          // red price-line: lower circuit
     this.openLine = null;        // amber dashed price-line: today's opening price
+    this.openPctLines = [];      // thin red price-lines: OPEN_PCT_LINES from the open
     this._build();
     this._createChart();
   }
@@ -32,6 +31,7 @@ class ChartPanel {
         <span class="lev-badge" title="Intraday (MIS) leverage — refreshed every 5 min"></span>
         <span class="new-badge">● NEW</span>
         <span class="frozen-badge">● frozen</span>
+        <span class="lock-badge"></span>
         <select class="tf-select">
           ${TF.map(([k, l]) => `<option value="${k}" ${k === this.state.interval ? "selected" : ""}>${l}</option>`).join("")}
         </select>
@@ -63,6 +63,7 @@ class ChartPanel {
     this.overlay = el.querySelector(".overlay");
     this.symEl = el.querySelector(".sym");
     this.levEl = el.querySelector(".lev-badge");
+    this.lockEl = el.querySelector(".lock-badge");
     this.lev = undefined;        // MIS leverage: number, null = none, undefined = not fetched yet
     this.qtyEl = el.querySelector(".qty-badge");
     this.legendVol = el.querySelector(".legend-vol");
@@ -305,7 +306,7 @@ class ChartPanel {
     this._candleMap = new Map();
     this._kiteLast = null;
     this.circuits = null;
-    this._updateCircuitLines();
+    this._updateOpenLines();
     this.setLeverage();
     this._resetLtpClock();
     this._liveFrom = null;

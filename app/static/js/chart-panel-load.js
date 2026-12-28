@@ -21,7 +21,7 @@ ChartPanel._addMethods({
     }
     if (this._dead) return;      // its stock tab was closed meanwhile
     markFlow();   // candles received from Kite
-    this._updateCircuitLines();
+    this._updateOpenLines();
 
     this.candles = data.map((c) => ({ ...c, time: c.time + IST_OFFSET }));
     this._candleMap = new Map(this.candles.map((c) => [c.time, c]));
