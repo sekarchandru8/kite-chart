@@ -1033,6 +1033,26 @@ class TlsTests(AppTestCase):
         self.assertTrue(os.path.isfile(verify))
 
 
+class SetupStampTests(AppTestCase):
+    def test_floorplan_and_launcher_agree_on_the_setup_stamp(self):
+        from kitechart import floorplan
+        # The launcher's own functions, cut out of the script (running it whole would run setup).
+        with open(os.path.join(store.APP_ROOT, "launcher", "KiteChart.sh"), encoding="utf-8") as f:
+            funcs = re.search(r"^rust_hash\(\) \{.*?^want_stamp\(\)[^\n]*\n", f.read(), re.S | re.M)
+        self.assertIsNotNone(funcs)
+        stamp = subprocess.run(["bash", "-c", f"{funcs[0]}want_stamp"], capture_output=True, text=True, check=True,
+                               env={**os.environ, "APP_DIR": store.APP_ROOT, "PY": "/usr/bin/python3"}).stdout
+        path = os.path.join(self.tmp, "installed")
+        with mock.patch.object(floorplan, "FP_STAMP", path):
+            self.assertEqual(floorplan._fp_stamp(None)[0], floorplan.FP_FAIL)      # no setup yet
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(stamp)
+            self.assertEqual(floorplan._fp_stamp(None)[0], floorplan.FP_OK)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(stamp.replace(store.APP_ROOT, "/somewhere/else"))          # the folder was moved
+            self.assertEqual(floorplan._fp_stamp(None)[0], floorplan.FP_FAIL)
+
+
 class BrokerageRatesTests(AppTestCase):
     def test_floorplan_reports_when_the_rates_were_checked(self):
         import kitecore

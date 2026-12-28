@@ -182,23 +182,34 @@ def _fp_icon(F):
                      "KiteChart.sh fixes this automatically on the next launch.")
 
 
+def _fp_want_stamp() -> str:
+    """What launcher/KiteChart.sh writes to .venv/.installed after a setup of
+    this folder as it is now (its want_stamp): where the environment was made
+    (PC, folder, Python version), then checksums of the library list and of the
+    Rust sources."""
+    def sha(paths):
+        h = hashlib.sha256()
+        for p in paths:
+            with open(p, "rb") as f:
+                h.update(f.read())
+        return h.hexdigest()
+    core = os.path.join(APP_ROOT, "kitecore")
+    rust = [os.path.join(core, n) for n in ("Cargo.toml", "Cargo.lock", "pyproject.toml")]
+    rust += sorted(os.path.join(FP_RUST_SRC, n) for n in os.listdir(FP_RUST_SRC) if n.endswith(".rs"))
+    place = f"{_fp_read('/etc/machine-id').strip()} {APP_ROOT} {sys.version_info[0]}.{sys.version_info[1]}"
+    return "\n".join((place, sha([os.path.join(APP_ROOT, "app", "requirements.txt")]), sha(rust)))
+
+
 def _fp_stamp(F):
     if not os.path.isfile(FP_STAMP):
         return FP_FAIL, "setup never completed (.venv/.installed missing) — next launch runs setup"
-    parts = [os.path.join(APP_ROOT, "app", "requirements.txt"),
-             os.path.join(APP_ROOT, "kitecore", "Cargo.toml"),
-             os.path.join(APP_ROOT, "kitecore", "pyproject.toml")]
-    parts += sorted(os.path.join(FP_RUST_SRC, f) for f in os.listdir(FP_RUST_SRC) if f.endswith(".rs"))
-    h = hashlib.sha256()
     try:
-        for p in parts:
-            with open(p, "rb") as f:
-                h.update(f.read())
+        want = _fp_want_stamp()
     except OSError as e:
         return FP_FAIL, f"could not hash sources: {e}"
-    if _fp_read(FP_STAMP).strip() == h.hexdigest():
-        return FP_OK, "setup is up to date with requirements.txt and the Rust sources"
-    return FP_FAIL, "requirements.txt or a Rust file changed since the last setup — next launch re-runs setup"
+    if _fp_read(FP_STAMP).strip() == want:
+        return FP_OK, "setup is up to date with this folder, requirements.txt and the Rust sources"
+    return FP_FAIL, "the folder, Python, requirements.txt or a Rust file changed since the last setup — next launch re-runs setup"
 
 
 def _fp_venv(F):
