@@ -64,6 +64,10 @@ The first start opens a terminal window, asks for your password if system packag
 === Setup complete ===
 ```
 
+This takes about 3 minutes on a new PC, longer on a slow connection.
+
+If your PC had no keyring for storing passwords, setup installs one and says so at the end. In that case, press Enter, **log out of the desktop and back in once**, then double-click **Kite Chart.desktop** again.
+
 After that, double-clicking opens the app directly.
 
 The app has to be on a normal Linux drive. It can't run from a FAT or exFAT USB stick.
