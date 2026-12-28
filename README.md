@@ -39,13 +39,13 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 
    ```bash
    sudo apt install git
-   git clone https://github.com/sekarchandru8/kite-chart.git
+   git clone https://github.com/sekarchandru8/kite-chart-linux.git
    ```
 
-2. Open the `kite-chart` folder and double-click **Kite Chart.desktop**. If your desktop asks whether to trust or run it, say yes. From a terminal you can use this instead:
+2. Open the `kite-chart-linux` folder and double-click **Kite Chart.desktop**. If your desktop asks whether to trust or run it, say yes. From a terminal you can use this instead:
 
    ```bash
-   cd kite-chart
+   cd kite-chart-linux
    ./launcher/KiteChart.sh
    ```
 
