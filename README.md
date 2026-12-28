@@ -4,7 +4,9 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 
 ![Kite 2×2 Charts: the Top Gainers page with four live charts](docs/images/top-gainers.png)
 
-*The pictures on this page use a made-up demo market: the DEMO stocks, prices and quantities aren't real.*
+*The pictures show the real app after the market closed on 28 December 2026. The Amount, filters and watchlist are examples, and the trades in the Brokerage picture are made up. The stocks are simply what the lists held that day, not recommendations.*
+
+**Contents:** [What you need](#what-you-need) · [Install](#install) · [Connect it to Zerodha](#connect-it-to-zerodha) · [Using the app](#using-the-app) · [Updating](#updating) · [Moving to another PC](#moving-to-another-pc) · [Your login details](#your-login-details) · [Troubleshooting](#troubleshooting)
 
 > [!IMPORTANT]
 > **This app only works on Debian Linux (Debian 13).** Windows, macOS and other Linux distributions are not supported.
@@ -49,22 +51,57 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
    ./launcher/KiteChart.sh
    ```
 
-The first start opens a terminal window, asks for your password and installs everything the app needs. This includes building the Rust part, which takes a minute or two. After that, double-clicking opens the app directly.
+The first start opens a terminal window, asks for your password if system packages are missing, and installs everything the app needs. It ends like this, and then the app opens:
+
+```text
+=== Kite Chart — setup ===
+>> Creating Python environment in /home/you/kite-chart-linux/.venv
+>> Installing Python libraries
+>> Building the Rust core (kitecore) — takes a minute or two
+>> Checking that everything loads
+>> Saving the libraries in ./wheels, for moving to another PC
+=== Setup complete ===
+```
+
+After that, double-clicking opens the app directly.
 
 The app has to be on a normal Linux drive. It can't run from a FAT or exFAT USB stick.
 
 ## Connect it to Zerodha
 
-1. Sign up at [developers.kite.trade](https://developers.kite.trade) and create an app on the Connect plan with this redirect URL:
+You do steps 1 to 3 only once.
 
-   ```
-   http://127.0.0.1:5000/callback
-   ```
+**1. Create your Kite Connect app.** Sign up at [developers.kite.trade](https://developers.kite.trade) and create an app on the **Connect** plan. Enter your Zerodha User ID and exactly this redirect URL:
 
-2. In Kite Chart, click **API keys**. Enter the API key, the API secret, your Zerodha User ID and your password, then click **Save**.
-3. Click **Login** and type your 2FA / app code.
+```
+http://127.0.0.1:5000/callback
+```
 
-A login lasts 8 hours, or until 06:00 IST, when Zerodha ends every login.
+Zerodha then shows you an **API key** and an **API secret**.
+
+**2. Open Kite Chart.** Until your keys are saved, the top bar says **no keys**. Click **API keys**.
+
+![The top bar before setup: "no keys", with the API keys button beside it](docs/images/bar-no-keys.png)
+
+**3. Enter your details and click Save.** Fill in the API key, the API secret, your Zerodha User ID and your Zerodha password. Leave **Passphrase for a new PC** empty unless you are [moving to another PC](#moving-to-another-pc).
+
+![The API keys window](docs/images/api-keys.png)
+
+**4. Log in.** The status is now **logged out**. Click **Login**.
+
+![The top bar when logged out](docs/images/bar-logged-out.png)
+
+**5. Type your code and click Log in.** The window says which code Zerodha wants: the app code from the Kite mobile app, or the 6-digit code from your authenticator app.
+
+![The login window, asking for the 2FA or app code](docs/images/login.png)
+
+**6. You are connected.** The status changes to **live**, with the time left in this login beside it, and the charts fill in.
+
+![The top bar when logged in: "live" and the time left](docs/images/bar-live.png)
+
+A login lasts 8 hours, or until 06:00 IST, when Zerodha ends every login. Next time you only need steps 4 and 5.
+
+If the **Login** button doesn't work, open **API keys** and use **Log in on Zerodha's website** instead.
 
 ## Using the app
 
@@ -79,20 +116,24 @@ A login lasts 8 hours, or until 06:00 IST, when Zerodha ends every login.
 
 ### Reading a chart
 
-The picture at the top of this page shows four of these.
+![One chart, with its stock, leverage, quantity, open price and percentage lines](docs/images/chart.png)
 
 | On the chart | What it means |
 |---|---|
-| **DEMO150** | The stock's symbol. Double-click it to copy it. |
-| **5.00x** | The stock's intraday (MIS) leverage |
+| **APOLLOPIPE** | The stock's symbol. Double-click it to copy it. |
+| **4.32x** | The stock's intraday (MIS) leverage |
 | **5m** | This chart's timeframe, from 1 minute to 1 month |
-| **Qty 122** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold |
-| **⏱ 2:40** | Time left until the current candle closes |
-| **Vol 2.61M +5.92%** | Volume so far today, and the change from the previous close |
+| **Qty 95** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold. It uses Kite's latest price, which after the market closes can differ slightly from the last candle. |
+| **⏱ closed** | The market is closed. While it is open, this counts down to the end of the current candle. |
+| **Vol 15.17M +15.20%** | Volume so far today, and the change from the previous close |
 | **OPEN** | Today's opening price (yellow dashed line). Before today's is set (about 09:08) and on holidays, the last session's. |
 | **+10% / -10% / +19.75% / -19.75%** | That far above or below the opening price (thin red lines, when in view), with the price on the right axis |
 | **Lower circuit / Upper circuit: no price move since …** | The price has been stuck at that limit for 15 minutes or more. A stock stuck at any other price says **No price move since …** |
 | **● frozen** | You moved or zoomed this chart, so it stopped following the live candle. Click **⟳** to return to live. |
+
+Click **▾** beside the volume at the top left to list every indicator's value. Here the chart has also been zoomed, so it says **● frozen**:
+
+![A zoomed chart: "frozen", with the list of indicator values open](docs/images/chart-frozen.png)
 
 The buttons along the top of each chart:
 
@@ -108,6 +149,14 @@ The buttons along the top of each chart:
 | **＋ / －** | Zooms in or out |
 | **⟳** | Refreshes the chart and returns to the live candle |
 
+#### What each indicator looks like
+
+| | |
+|---|---|
+| **SMA**: five moving averages<br>![SMA](docs/images/ind-sma.png) | **VOL**: volume of each candle<br>![Volume](docs/images/ind-vol.png) |
+| **VP**: volume at each price; the yellow line is the most traded price<br>![Volume profile](docs/images/ind-vp.png) | **VWAP**: the average price, with a band above and below<br>![VWAP](docs/images/ind-vwap.png) |
+| **FVG**: green gaps are bullish, red gaps bearish<br>![Fair value gaps](docs/images/ind-fvg.png) | **OB**: blue blocks are bullish, orange blocks bearish<br>![Order blocks](docs/images/ind-ob.png) |
+
 ### Tabs
 
 | Tab | What it shows |
@@ -120,7 +169,39 @@ The buttons along the top of each chart:
 | **Static** | Up to 4 symbols of your own. Search for one, choose Chart 1 to 4, then click **Search**. |
 | **Watchlist** | Your saved stocks, one chart at a time |
 
-Click **⧉** on a tab to open it in its own window. **Tabs ▾** hides or shows tabs. **Accounts ▾** opens Kite in Microsoft Edge (or Firefox, if Edge isn't installed), with up to three Zerodha accounts signed in side by side.
+Click **⧉** on a tab to open it in its own window.
+
+**Top Losers**
+
+![The Top Losers page](docs/images/top-losers.png)
+
+**Active Stock Gainers**
+
+![The Active Stock Gainers page](docs/images/active-gainers.png)
+
+**Active Stock Losers**
+
+![The Active Stock Losers page](docs/images/active-losers.png)
+
+**Static**: type part of a symbol or company name and pick it from the list. It goes into the chart chosen beside the box.
+
+![The Static page, searching for a symbol](docs/images/static.png)
+
+**One stock, four timeframes**: click **⊞** on any chart to open that stock in its own tab with 1m, 5m, 15m and 1D charts. Click **✕** on the tab to close it.
+
+![A stock in its own tab with four timeframes](docs/images/stock-tab.png)
+
+**Floorplan**: checks every part of the app and its connection to Zerodha. Click **↻ Re-check** to run the checks again. Look here first if something doesn't work.
+
+![The Floorplan page with every connection working](docs/images/floorplan.png)
+
+**Tabs ▾** hides or shows tabs:
+
+![The Tabs menu](docs/images/menu-tabs.png)
+
+**Accounts ▾** opens Kite in Microsoft Edge (or Firefox, if Edge isn't installed), with up to three Zerodha accounts signed in side by side:
+
+![The Accounts menu](docs/images/menu-accounts.png)
 
 Before 09:15 and on holidays, the lists show the last trading session.
 
@@ -151,13 +232,29 @@ Type a symbol in **Add symbol** to save it. Click a stock in the list to chart i
 
 ### Zerodha Brokerage
 
-This button opens a window with today's profit or loss after Zerodha's charges, worked out from your trades of the day.
+This button opens a window with today's profit or loss after Zerodha's charges, worked out from your trades of the day. Hold the mouse over a charge to see what it is made of. (These trades are made up.)
+
+![The Zerodha Brokerage window with example trades](docs/images/brokerage.png)
+
+## Updating
+
+Close Kite Chart, then in a terminal:
+
+```bash
+cd ~/kite-chart-linux
+git checkout -- "Kite Chart.desktop"
+git pull
+```
+
+Open Kite Chart again. If the update needs it, setup runs by itself first. Your settings and login stay as they are. (The second command undoes the icon path that the app writes into its launcher, which could otherwise stop the update. The app puts it back.)
 
 ## Moving to another PC
 
 1. On the old PC, open **API keys**, choose a **Passphrase for a new PC** (at least 8 characters) and click **Save**.
 2. Copy the whole folder, hidden files included, into the home folder of the new PC.
 3. Double-click **Kite Chart.desktop** there and type the passphrase when asked.
+
+   ![The window that asks for the passphrase on the new PC](docs/images/restore.png)
 
 The copied `wheels` folder saves downloading and compiling the libraries again when both PCs have the same Python version.
 
@@ -176,6 +273,8 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 | Setup fails | Open the app again to retry. The reason is in `data/setup.log`. |
 | "This user can't use sudo" | Type the root password when asked. |
 | "Kite Chart is already running" | Close the other window. The app uses port 5000, so only one copy can run. |
+| The status says **no keys** | Click **API keys** and save your details. See [Connect it to Zerodha](#connect-it-to-zerodha). |
+| The app code doesn't arrive, or Login fails | Check the User ID and password in **API keys**, or use **Log in on Zerodha's website** there. |
 | The lists are empty | Log in first, then check the values under **Filters ▾**. |
 | Something else | Look at the **Floorplan** tab and `data/kitechart.log`. |
 
