@@ -16,7 +16,7 @@ function setSeriesTitle(series, title) {
 }
 
 // Red lines this many % above and below today's opening price.
-const OPEN_PCT_LINES = [19.75, 10, -10, -19.75];
+const OPEN_PCT_LINES = [20, 10, -10, -20];
 
 ChartPanel._addMethods({
   _applyIndicators() {

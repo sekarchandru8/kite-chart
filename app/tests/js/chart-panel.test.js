@@ -117,7 +117,7 @@ test("frozen-price check: labelled after 15 minutes without a price change, clea
   assert.equal(all.lockEl.textContent, "");
 });
 
-test("red lines at 10% and 19.75% either side of the open, gone when there is no open", () => {
+test("red lines at 10% and 20% either side of the open, gone when there is no open", () => {
   const page = freshPage();
   const lines = new Set();
   const candleSeries = {
@@ -131,12 +131,12 @@ test("red lines at 10% and 19.75% either side of the open, gone when there is no
   const p = makePanel(page, { candleSeries, openPctLines: [], circuits: { open: 200 } });
   const pct = () => [...lines].filter((l) => l.o.title.endsWith("%"))
     .map((l) => [l.o.title, l.o.price.toFixed(2), l.o.color, l.o.axisLabelVisible]);
-  const expect = (...prices) => ["+19.75%", "+10%", "-10%", "-19.75%"]
+  const expect = (...prices) => ["+20%", "+10%", "-10%", "-20%"]
     .map((t, i) => [t, prices[i], "#ff1744", true]);
   p._updateOpenLines();
-  assert.deepEqual(pct(), expect("239.50", "220.00", "180.00", "160.50"));
+  assert.deepEqual(pct(), expect("240.00", "220.00", "180.00", "160.00"));
   p.circuits = { open: 100 }; p._updateOpenLines();   // moved, not drawn twice
-  assert.deepEqual(pct(), expect("119.75", "110.00", "90.00", "80.25"));
+  assert.deepEqual(pct(), expect("120.00", "110.00", "90.00", "80.00"));
   p.circuits = null; p._updateOpenLines();
   assert.equal(lines.size, 0);
 });

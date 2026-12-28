@@ -265,7 +265,7 @@ class ChartPanel {
     const qty = Math.max(0, full - thr);
     set("textContent", String(qty));   // style.css puts "Qty" above it
     // Sit left of the price axis, whatever its width, and of the line labels
-    // beside it ("+19.75%", "VWAP UB ..."), which it would cover.
+    // beside it ("+20%", "VWAP UB ..."), which it would cover.
     try {
       const w = this.chart?.priceScale("right").width(), right = `${w + LINE_LABELS_PX}px`;
       if (w > 0 && q.style.right !== right) q.style.right = right;
