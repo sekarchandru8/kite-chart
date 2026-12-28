@@ -40,6 +40,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 1. Download the app into your home folder:
 
    ```bash
+   sudo apt update
    sudo apt install git
    git clone https://github.com/sekarchandru8/kite-chart-linux.git
    ```
