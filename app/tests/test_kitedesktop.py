@@ -1053,6 +1053,22 @@ class SetupStampTests(AppTestCase):
             self.assertEqual(floorplan._fp_stamp(None)[0], floorplan.FP_FAIL)
 
 
+class FloorplanDrawingTests(AppTestCase):
+    def test_text_fits_its_box_and_only_checked_boxes_have_a_dot(self):
+        from kitechart import floorplan
+        page = floorplan._floorplan_html()
+        labels = re.findall(r'class="ct">([^<]*)<', page)
+        self.assertGreater(len(labels), 20)
+        self.assertLessEqual(max(map(len, labels)), 17)                        # 118 px wide pills
+        self.assertIn("/api/account/open", labels)                             # just fits: not cut
+        self.assertIn("/static/vendor/lightweight-charts", page)               # whole name in the tooltip
+        nodes = re.findall(r'<g class="node (\w+)" data-k="[^"]*">(.*?)</g>', page, re.S)
+        self.assertEqual({st for st, body in nodes if "<circle" not in body}, {"plain"})
+        for st, body in nodes:
+            if st != "plain":
+                self.assertIn(f'r="5" fill="{floorplan._FP_COLOR[st]}"', body)
+
+
 class BrokerageRatesTests(AppTestCase):
     def test_floorplan_reports_when_the_rates_were_checked(self):
         import kitecore

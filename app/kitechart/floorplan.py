@@ -501,6 +501,12 @@ def _fp_run(check, F) -> tuple[str, str]:
         return FP_FAIL, f"check crashed: {e}"
 
 
+def _fp_fit(text: str, room: float) -> str:
+    """text, cut with "…" when it is longer than `room` characters (the whole
+    text is in the box's tooltip and in the table)."""
+    return text if len(text) <= int(room) else text[:int(room) - 1].rstrip(", ") + "…"
+
+
 def _floorplan_html() -> str:
     from html import escape as esc
     F = _FloorplanFacts()
@@ -551,16 +557,14 @@ def _floorplan_html() -> str:
                    f'stroke="{_FP_COLOR.get(nst, "#33475b")}"/>'
                    f'<text x="{x+12}" y="{y+h/2-(4 if sub else -4)}" class="nt">{esc(title)}</text>')
         if sub:
-            room = int((w - 22) / 6.0)
-            short = sub if len(sub) <= room else sub[:room - 1].rstrip(", ") + "…"
-            svg.append(f'<text x="{x+12}" y="{y+h/2+13}" class="ns">{esc(short)}</text>')
-        if st:
-            svg.append(f'<circle cx="{x+w-12}" cy="{y+12}" r="5" fill="{_FP_COLOR[st]}"/>')
+            svg.append(f'<text x="{x+12}" y="{y+h/2+13}" class="ns">{esc(_fp_fit(sub, (w - 22) / 6.0))}</text>')
+        if nst:
+            svg.append(f'<circle cx="{x+w-12}" cy="{y+12}" r="5" fill="{_FP_COLOR[nst]}"/>')
         svg.append("</g>")
     for (p, x, y, w, h), (st, det) in zip(chips, chip_res):
         svg.append(f'<g class="chip {st}" data-k="c{esc(p)}"><title>{esc(p)}\n{esc(det)}</title>'
                    f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="11" fill="{_FP_FILL[st]}" stroke="{_FP_COLOR[st]}"/>'
-                   f'<text x="{x+w/2}" y="{y+h/2+4}" class="ct">{esc(p)}</text></g>')
+                   f'<text x="{x+w/2}" y="{y+h/2+4}" class="ct">{esc(_fp_fit(p, w / 6.7))}</text></g>')
     for title, x, y, _, _ in FP_ROOMS:                  # nameplates on the walls, on top
         t = title.upper()
         svg.append(f'<g class="plate"><rect x="{x+14}" y="{y-10}" width="{len(t) * 8.5 + 20}" height="20" rx="3"/>'
