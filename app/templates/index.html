@@ -14,17 +14,15 @@
           integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP"></script>
 </head>
 <body>
-  <!-- Top bar. Shown: Zerodha Brokerage, RAM, Default TF, API keys, login, Amount,
-       symbol search.
+  <!-- Top bar. Shown: Zerodha Brokerage, Refresh page, RAM, Default TF, API keys, login,
+       Amount, symbol search.
        Everything marked "tucked" is hidden until "Filters" is clicked, but still
        works with its saved value (the list and leverage filters stay applied). -->
   <header id="topbar">
     <div class="brand">Kite&nbsp;2×2</div>
     <button id="btnBrk" class="btn" title="Today's P&amp;L after Zerodha charges">Zerodha Brokerage</button>
 
-    <div class="group tucked">
-      <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
-    </div>
+    <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
 
     <!-- live RAM: this app, the account browser windows, the whole PC -->
     <div id="memMeter" class="mem-meter" title="RAM">
@@ -95,7 +93,7 @@
     </div>
 
     <div class="group">
-      <button id="btnFilters" class="btn" title="Show or hide the other settings: list filters, leverage, threshold, refresh">Filters ▾</button>
+      <button id="btnFilters" class="btn" title="Show or hide the other settings: list filters, leverage, threshold">Filters ▾</button>
       <span id="tick" class="muted"></span>
     </div>
   </header>
