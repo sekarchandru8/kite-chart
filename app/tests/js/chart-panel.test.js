@@ -109,6 +109,30 @@ test("frozen-price check: hidden after 15 minutes without a price change, back o
   assert.equal(all.el.classList.contains("ltp-frozen"), false);
 });
 
+test("red lines at 10% and 19.75% either side of the open, gone when there is no open", () => {
+  const page = freshPage();
+  const lines = new Set();
+  const candleSeries = {
+    createPriceLine(o) {
+      const line = { o, applyOptions(n) { Object.assign(o, n); } };
+      lines.add(line);
+      return line;
+    },
+    removePriceLine(line) { lines.delete(line); },
+  };
+  const p = makePanel(page, { candleSeries, openPctLines: [], circuits: { open: 200 } });
+  const pct = () => [...lines].filter((l) => l.o.title.endsWith("%"))
+    .map((l) => [l.o.title, l.o.price.toFixed(2), l.o.color, l.o.axisLabelVisible]);
+  const expect = (...prices) => ["+19.75%", "+10%", "-10%", "-19.75%"]
+    .map((t, i) => [t, prices[i], "#ff1744", true]);
+  p._updateOpenLines();
+  assert.deepEqual(pct(), expect("239.50", "220.00", "180.00", "160.50"));
+  p.circuits = { open: 100 }; p._updateOpenLines();   // moved, not drawn twice
+  assert.deepEqual(pct(), expect("119.75", "110.00", "90.00", "80.25"));
+  p.circuits = null; p._updateOpenLines();
+  assert.equal(lines.size, 0);
+});
+
 // ---- qty badge ----------------------------------------------------------------
 test("qty badge: (amount / price) x leverage, minus the threshold, left of the price axis", () => {
   const page = freshPage({ trade_amount: 100000, trade_threshold: 2 });

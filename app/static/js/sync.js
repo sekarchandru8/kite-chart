@@ -157,8 +157,8 @@ async function ltpTick() {
     if (price != null) p.applyLtp(price);
   }
 }
-// Circuit limits for every charted stock (all pages), refreshed from Zerodha
-// every minute in one batched call, so a revised UC/LC is never missed.
+// Opening price and circuit limits for every charted stock (all pages), refreshed from Zerodha
+// every minute in one batched call, so a new open or revised limit is never missed.
 async function circuitTick() {
   if (!loggedIn) return;
   const ps = shownPanels();
@@ -166,7 +166,7 @@ async function circuitTick() {
   if (!map) return;
   for (const p of ps) {
     const c = map[p.state.symbol];
-    if (c) { p.circuits = c; p._updateCircuitLines(); }
+    if (c) { p.circuits = c; p._updateOpenLines(); }
   }
 }
 function startCircuits() {

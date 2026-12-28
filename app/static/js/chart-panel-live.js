@@ -161,7 +161,7 @@ ChartPanel._addMethods({
     // Stock or timeframe changed while waiting: this reply is for the old one.
     if (this.state.symbol !== sym || this.state.interval !== tf) return;
     const fetchedAt = j.fetched_at || 0;
-    this._updateCircuitLines();
+    this._updateOpenLines();
     if (!data.length) return;
     markFlow();   // fresh candles received from Kite
     this._flushLive();   // chart must hold every queued tick before the merge below

@@ -86,8 +86,8 @@ The picture at the top of this page shows four of these.
 | **Qty 122** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold |
 | **⏱ 2:40** | Time left until the current candle closes |
 | **Vol 2.61M +5.92%** | Volume so far today, and the change from the previous close |
-| **OPEN** | Today's opening price (yellow dashed line) |
-| **UC / LC** | Today's upper and lower circuit limits (red lines, when in view) |
+| **OPEN** | Today's opening price (yellow dashed line). Before today's is set (about 09:08) and on holidays, the last session's. |
+| **+10% / -10% / +19.75% / -19.75%** | That far above or below the opening price (thin red lines, when in view), with the price on the right axis |
 | **● frozen** | You moved or zoomed this chart, so it stopped following the live candle. Click **⟳** to return to live. |
 
 The buttons along the top of each chart:
@@ -124,7 +124,7 @@ Before 09:15 and on holidays, the lists show the last trading session.
 
 ![The top bar with Filters open](docs/images/filters.png)
 
-The top bar normally shows only Zerodha Brokerage, Default TF, Login / Logout and Amount ₹. Click **Filters ▾** for the rest:
+The top bar normally shows only Zerodha Brokerage, the RAM meter, Default TF, **API keys** (your Zerodha details, and the passphrase for a new PC), Login / Logout and Amount ₹. Click **Filters ▾** for the rest:
 
 | Setting | What it does |
 |---|---|
@@ -136,7 +136,6 @@ The top bar normally shows only Zerodha Brokerage, Default TF, Login / Logout an
 | **Leverage** | Only shows stocks with at least (≥) or at most (≤) this MIS leverage |
 | **Threshold** | Shares taken off every Qty, as a safety margin |
 | **⟳ Refresh page** | Reloads every chart on the page |
-| **API keys** | Your Zerodha details, and the passphrase for a new PC |
 
 The filters are hidden each time the app starts, but **their saved values still apply**. A stock without MIS leverage is always skipped in the four lists.
 

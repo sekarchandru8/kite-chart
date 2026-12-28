@@ -16,9 +16,8 @@ class ChartPanel {
     this.smaSeries = [];
     this.circuits = null;        // { upper, lower, open } from /api/candles
     this._placeOnShow = null;    // goLive flag for a load that happened while hidden
-    this.ucLine = null;          // red price-line: upper circuit
-    this.lcLine = null;          // red price-line: lower circuit
     this.openLine = null;        // amber dashed price-line: today's opening price
+    this.openPctLines = [];      // thin red price-lines: OPEN_PCT_LINES from the open
     this._build();
     this._createChart();
   }
@@ -305,7 +304,7 @@ class ChartPanel {
     this._candleMap = new Map();
     this._kiteLast = null;
     this.circuits = null;
-    this._updateCircuitLines();
+    this._updateOpenLines();
     this.setLeverage();
     this._resetLtpClock();
     this._liveFrom = null;

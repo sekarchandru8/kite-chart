@@ -1,5 +1,5 @@
 /* ---------------- ChartPanel: indicators and overlays ----------------
-   SMA / VWAP lines and labels, circuit and open lines, the bar countdown,
+   SMA / VWAP lines and labels, open-price lines, the bar countdown,
    volume stats, the legend, and the canvas overlay (FVG, order blocks...).
    Methods of the ChartPanel class (chart-panel.js): ChartPanel._addMethods
    defines them on the class just like methods written inside it. */
@@ -14,6 +14,9 @@ function setSeriesTitle(series, title) {
   _seriesTitle.set(series, title);
   series.applyOptions({ title });
 }
+
+// Red lines this many % above and below today's opening price.
+const OPEN_PCT_LINES = [19.75, 10, -10, -19.75];
 
 ChartPanel._addMethods({
   _applyIndicators() {
@@ -63,25 +66,26 @@ ChartPanel._addMethods({
     this._renderVolStats();
   },
 
-  // Bright red horizontal lines at today's upper / lower circuit limits.
-  _updateCircuitLines() {
-    const set = (line, price, title, color = "#ff1744",
-                 lineStyle = LightweightCharts.LineStyle.Solid) => {
+  // The session's opening price, and thin red lines at OPEN_PCT_LINES from it. The
+  // price of each is on the price axis.
+  _updateOpenLines() {
+    const set = (line, price, title, color, lineStyle, lineWidth) => {
       if (!price) {
         if (line) this.candleSeries.removePriceLine(line);
         return null;
       }
-      const opts = { price, color, lineWidth: 2, lineStyle, axisLabelVisible: true, title };
+      const opts = { price, color, lineWidth, lineStyle, axisLabelVisible: true, title };
       if (line) { line.applyOptions(opts); return line; }
       return this.candleSeries.createPriceLine(opts);
     };
     const c = this.circuits || {};
-    this.ucLine = set(this.ucLine, c.upper, "UC");
-    this.lcLine = set(this.lcLine, c.lower, "LC");
-    // Today's opening price — set by the 09:00-09:08 pre-open auction, so it
-    // shows up before 09:15 even though no candle has formed yet.
+    // Set by the 09:00-09:08 pre-open auction, so today's shows up before 09:15
+    // even though no candle has formed yet. Until then: the last session's.
     this.openLine = set(this.openLine, c.open, "OPEN", "#ffb300",
-                        LightweightCharts.LineStyle.Dashed);
+                        LightweightCharts.LineStyle.Dashed, 2);
+    this.openPctLines = OPEN_PCT_LINES.map((pct, i) =>
+      set(this.openPctLines[i], c.open ? c.open * (1 + pct / 100) : null,
+          `${pct > 0 ? "+" : ""}${pct}%`, "#ff1744", LightweightCharts.LineStyle.Solid, 1));
   },
 
   // Countdown to the current bar's close, positioned below the live price.

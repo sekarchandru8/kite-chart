@@ -14,24 +14,25 @@
           integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP"></script>
 </head>
 <body>
-  <!-- Top bar. Shown: Zerodha Brokerage, Default TF, login, Amount, symbol search.
+  <!-- Top bar. Shown: Zerodha Brokerage, RAM, Default TF, API keys, login, Amount,
+       symbol search.
        Everything marked "tucked" is hidden until "Filters" is clicked, but still
        works with its saved value (the list and leverage filters stay applied). -->
   <header id="topbar">
     <div class="brand">Kite&nbsp;2×2</div>
     <button id="btnBrk" class="btn" title="Today's P&amp;L after Zerodha charges">Zerodha Brokerage</button>
 
+    <div class="group tucked">
+      <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
+    </div>
+
     <!-- live RAM: this app, the account browser windows, the whole PC -->
-    <div id="memMeter" class="mem-meter tucked" title="RAM">
+    <div id="memMeter" class="mem-meter" title="RAM">
       <span class="mem-label">RAM</span>
       <span id="memApp" class="mem-app">–</span>
       <span id="memFfWrap" class="mem-ff hidden">Accounts <b id="memFf"></b></span>
       <span class="mem-bar"><span id="memBarFill" class="mem-bar-fill"></span></span>
       <span id="memSys" class="mem-sys"></span>
-    </div>
-
-    <div class="group tucked">
-      <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
     </div>
 
     <div id="defaultTfWrap" class="group">
@@ -42,7 +43,7 @@
     <div class="group">
       <span id="authStatus" class="pill pill-off">checking…</span>
       <span id="sessionTimer" class="pill session-timer hidden" title="time left before auto-logoff"></span>
-      <button id="btnKeys" class="btn tucked">API keys</button>
+      <button id="btnKeys" class="btn">API keys</button>
       <button id="btnLogin" class="btn btn-accent">Login</button>
       <button id="btnLogout" class="btn hidden">Logout</button>
     </div>
@@ -94,7 +95,7 @@
     </div>
 
     <div class="group">
-      <button id="btnFilters" class="btn" title="Show or hide the other settings: list filters, leverage, threshold, refresh, RAM, API keys">Filters ▾</button>
+      <button id="btnFilters" class="btn" title="Show or hide the other settings: list filters, leverage, threshold, refresh">Filters ▾</button>
       <span id="tick" class="muted"></span>
     </div>
   </header>
