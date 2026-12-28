@@ -1,4 +1,7 @@
 /* ---------------- ChartPanel ---------------- */
+// Room the widest line label ("VWAP UB 12345.67") takes left of the price axis.
+const LINE_LABELS_PX = 122;
+
 class ChartPanel {
   constructor(state, gridEl, { stock = false, unfiltered = stock } = {}) {
     this.state = state;          // reference into one of CONFIG's chart lists
@@ -259,10 +262,11 @@ class ChartPanel {
     const full = Math.floor((amt / price) * lev + 1e-9);
     const qty = Math.max(0, full - thr);
     set("textContent", `Qty ${qty}`);
-    // Sit just left of the price axis, whatever its width.
+    // Sit left of the price axis, whatever its width, and of the line labels
+    // beside it ("+19.75%", "VWAP UB ..."), which it would cover.
     try {
-      const w = this.chart?.priceScale("right").width();
-      if (w > 0 && q.style.right !== `${w + 8}px`) q.style.right = `${w + 8}px`;
+      const w = this.chart?.priceScale("right").width(), right = `${w + LINE_LABELS_PX}px`;
+      if (w > 0 && q.style.right !== right) q.style.right = right;
     } catch { /* chart already removed (tab closed): nothing to line up with */ }
     set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
       + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")

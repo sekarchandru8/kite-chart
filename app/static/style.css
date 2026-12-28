@@ -384,19 +384,18 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
 }
 .lev-badge:empty { display: none; }
 /* Buy/short qty for the toolbar's Amount at this stock's price × leverage */
-.qty-badge {               /* inside the chart, top right, beside the price axis */
+.qty-badge {               /* inside the chart, top right, beside the line labels */
   position: absolute;
   top: 6px;
-  right: 70px;               /* updateQty() sets this to the price axis width */
+  right: 184px;              /* updateQty() sets this: price axis + line labels */
   z-index: 4;
   color: #4fc3f7;
   background: rgba(19, 23, 34, .85);
   border: 2px solid #4fc3f7;
-  font-size: 22px;
+  font-size: 16px;           /* fits between the newest candle and the labels */
   font-weight: 800;
-  letter-spacing: .5px;
   line-height: 1.2;
-  padding: 3px 12px;
+  padding: 2px 8px;
   border-radius: 6px;
   white-space: nowrap;
   user-select: none;

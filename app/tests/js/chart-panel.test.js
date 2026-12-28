@@ -142,13 +142,13 @@ test("red lines at 10% and 19.75% either side of the open, gone when there is no
 });
 
 // ---- qty badge ----------------------------------------------------------------
-test("qty badge: (amount / price) x leverage, minus the threshold, left of the price axis", () => {
+test("qty badge: (amount / price) x leverage, minus the threshold, clear of the axis and line labels", () => {
   const page = freshPage({ trade_amount: 100000, trade_threshold: 2 });
   const p = makePanel(page, { lev: 4, chart: { priceScale: () => ({ width: () => 60 }) } });
   p._lastLtp = 812.35;
   p.updateQty();                               // floor(100000 / 812.35 * 4) = 492, minus 2
   assert.equal(p.qtyEl.textContent, "Qty 490");
-  assert.equal(p.qtyEl.style.right, "68px");
+  assert.equal(p.qtyEl.style.right, "182px");
   assert.match(p.qtyEl.title, /^Buy \/ short qty: .* = 492 − threshold 2 = 490 shares/);
   p.lev = null; p.updateQty();                 // Zerodha gave no MIS leverage
   assert.deepEqual([p.qtyEl.textContent, p.qtyEl.title], ["", ""]);
