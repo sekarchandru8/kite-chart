@@ -247,7 +247,7 @@ class ChartPanel {
     this.symEl.append(this.rankEl);
     if (name) {
       const small = document.createElement("small");
-      small.textContent = name;
+      small.textContent = small.title = name;
       this.symEl.append(" ", small);
     }
   }

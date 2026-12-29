@@ -361,7 +361,18 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
   cursor: pointer;
   user-select: none;
 }
-.sym small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.sym small {
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+  /* a long company name is cut ("…", whole in the tooltip), so the buttons stay on one line */
+  display: inline-block;
+  max-width: 95px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 .sym .rank { font-weight: 600; color: #6f9bff; }
 /* MIS leverage chip — its own element, so copying the symbol never picks it up */
 .lev-badge {
