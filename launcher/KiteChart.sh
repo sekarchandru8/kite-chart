@@ -19,6 +19,7 @@
 #   KiteChart.sh             open the app (setup first if needed)
 #   KiteChart.sh --setup     run setup, then open the app
 #   KiteChart.sh --install   run setup only
+#   KiteChart.sh --check     only check that no app file is missing or empty
 #
 # Setup output goes to a terminal window so you can type your password, and to
 # ./data/setup.log; app output goes to ./data/kitechart.log.
@@ -40,6 +41,39 @@ fi
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 APP_DIR="$(dirname "$(dirname "$SELF")")"
 cd "$APP_DIR" || exit 1
+
+# A copy cut short (a USB stick pulled out too early) leaves files missing or
+# empty: say so now, instead of opening an app that only half works.
+# launcher/files.txt lists every file the app needs; a test keeps it complete.
+damaged_files() {
+    [ -s "$APP_DIR/launcher/files.txt" ] || echo "launcher/files.txt"
+    local f
+    while IFS= read -r f; do
+        [ -z "$f" ] || [ -s "$APP_DIR/$f" ] || echo "$f"
+    done 2>/dev/null < "$APP_DIR/launcher/files.txt"
+}
+BAD="$(damaged_files)"
+if [ -n "$BAD" ]; then
+    n="$(printf '%s\n' "$BAD" | wc -l)"
+    msg="This copy of Kite Chart is damaged: $n of its files are missing or empty, for example:
+$(printf '%s\n' "$BAD" | head -n 5 | sed 's/^/   /')
+
+The copy was probably cut short. Copy the whole Kite Chart folder again from the other PC. With a USB drive, click Eject and wait until it says it is safe before unplugging.
+
+Nothing was changed. Keep the old PC's copy until this one works."
+    echo "$msg" >&2
+    # Opened by double-click: nobody sees a terminal, so show a window.
+    if [ ! -t 0 ] && [ "${1:-}" != "--check" ]; then
+        if command -v kdialog >/dev/null; then kdialog --title "Kite Chart" --error "$msg"
+        elif command -v zenity >/dev/null; then zenity --error --no-markup --title="Kite Chart" --text="$msg"
+        elif command -v xmessage >/dev/null; then xmessage -center "$msg"
+        elif command -v notify-send >/dev/null; then notify-send -u critical -i dialog-error "Kite Chart" "$msg"
+        fi
+    fi
+    exit 1
+fi
+if [ "${1:-}" = "--check" ]; then echo "All app files are here."; exit 0; fi
+
 mkdir -p "$APP_DIR/data"
 chmod 700 "$APP_DIR/data"   # config.json holds the Zerodha login: this user only
 

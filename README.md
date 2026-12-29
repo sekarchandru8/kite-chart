@@ -253,7 +253,7 @@ Open Kite Chart again. If the update needs it, setup runs by itself first. Your 
 ## Moving to another PC
 
 1. On the old PC, open **API keys**, choose a **Passphrase for a new PC** (at least 8 characters) and click **Save**.
-2. Copy the whole folder, hidden files included, into the home folder of the new PC.
+2. Copy the whole folder, hidden files included, into the home folder of the new PC. With a USB drive, click **Eject** and wait until it says it is safe before unplugging, on both PCs.
 3. Double-click **Kite Chart.desktop** there and type the passphrase when asked.
 
    ![The window that asks for the passphrase on the new PC](docs/images/restore.png)
@@ -275,6 +275,7 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 |---|---|
 | Setup fails | Open the app again to retry. The reason is in `data/setup.log`. |
 | "This user can't use sudo" | Type the root password when asked. |
+| "This copy of Kite Chart is damaged" | Some files arrived missing or empty, usually because a USB drive was unplugged too early. Copy the whole folder again from the old PC. Your settings and login on the old PC aren't affected. |
 | "Kite Chart is already running" | Close the other window. The app uses port 5000, so only one copy can run. |
 | The status says **no keys** | Click **API keys** and save your details. See [Connect it to Zerodha](#connect-it-to-zerodha). |
 | The app code doesn't arrive, or Login fails | Check the User ID and password in **API keys**, or use **Log in on Zerodha's website** there. |

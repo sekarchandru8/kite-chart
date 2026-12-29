@@ -116,6 +116,9 @@ kitecore/               the Rust core, built into .venv as the `kitecore` module
   Cargo.toml, Cargo.lock, pyproject.toml
   src/*.rs              kitelists, leverage, instruments, candles, brokerage, ...
 launcher/
+  files.txt             every file the app needs: the launcher refuses to start when
+                        one is missing or empty (a copy cut short). Add new files
+                        to it; a test fails until you do
   KiteChart.sh          installs libraries + builds Rust if needed, then runs the app
   icon.png              launcher icon
 data/
@@ -138,6 +141,7 @@ wheels/                 libraries + built Rust core, for moving to another PC
 ```bash
 ./launcher/KiteChart.sh --setup      # set up, then open the app
 ./launcher/KiteChart.sh --install    # set up only
+./launcher/KiteChart.sh --check      # only check that no app file is missing or empty
 ```
 
 A successful setup saves the exact Python libraries and the built Rust core in `wheels/`. With the same Python version, a copied folder then needs nothing from PyPI and no compiler, only Debian's own packages. Otherwise setup downloads and compiles them (Rust 1.85 or newer). The output is kept in `data/setup.log`.
@@ -180,7 +184,7 @@ cd kitecore && cargo test
 .venv/bin/python -m unittest discover -s app/tests -v
 ```
 
-143 tests (one of them runs the JavaScript tests below).
+145 tests (one of them runs the JavaScript tests below).
 
 **`test_kitedesktop.py`**: config.json loading / repair / owner-only saving, the request guard (other websites can't drive the app), login status and the session (8 h, or Zerodha's 06:00 IST logout if that comes first), API keys + password saving, the whole 2FA login against a fake Zerodha (password, code, token saved in the keyring; each failure explained), /callback refusing logins the app didn't start (one-time code: wrong, replayed, expired), certificate checks (a fake ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed through it), the data routes failing cleanly when logged out, the login secrets in the keyring (moving old ones in, never losing one when the keyring is missing, locked, refusing or silent), the local chart library matching its integrity hash, malformed requests answered with a clear error (never a crash) and unexpected ones logged with their traceback, failures being logged, a clean log (no Flask banner, no colour codes), and the Floorplan seeing every route, Python file and script file.
 

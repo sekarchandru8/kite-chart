@@ -1033,6 +1033,60 @@ class TlsTests(AppTestCase):
         self.assertTrue(os.path.isfile(verify))
 
 
+class DamagedCopyTests(AppTestCase):
+    """The launcher's check for files a cut-short copy left missing or empty."""
+
+    LIST = os.path.join(store.APP_ROOT, "launcher", "files.txt")
+
+    def needed(self) -> list[str]:
+        with open(self.LIST, encoding="utf-8") as f:
+            return f.read().splitlines()
+
+    def test_the_list_names_every_app_file(self):
+        found = ["Kite Chart.desktop"]
+        for top in ("app", "kitecore", "launcher"):
+            for folder, dirs, names in os.walk(os.path.join(store.APP_ROOT, top)):
+                dirs[:] = [d for d in dirs if d not in ("tests", "target", "build", "__pycache__")]
+                found += [os.path.relpath(os.path.join(folder, n), store.APP_ROOT) for n in names]
+        self.assertEqual(self.needed(), sorted(set(found) - {"launcher/files.txt"}),
+                         "a file was added, moved or removed: update launcher/files.txt")
+
+    def check(self, root: str, *args: str) -> tuple[int, str]:
+        r = subprocess.run(["bash", os.path.join(root, "launcher", "KiteChart.sh"), *(args or ("--check",))],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30,
+                           env={**os.environ, "PATH": f"{self.tmp}/bin:/usr/bin:/bin"})
+        return r.returncode, r.stdout + r.stderr
+
+    def test_missing_and_empty_files_stop_the_launcher(self):
+        with open("/etc/os-release", encoding="utf-8") as f:
+            if not re.search(r"^ID=debian$", f.read(), re.M):
+                self.skipTest("the launcher only runs on Debian")
+        root = os.path.join(self.tmp, "Kite copy")                   # a space in the path
+        for name in [*self.needed(), "launcher/files.txt"]:
+            os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+            shutil.copy(os.path.join(store.APP_ROOT, name), os.path.join(root, name))
+        self.assertEqual(self.check(root), (0, "All app files are here.\n"))
+        open(os.path.join(root, "app/static/js/toolbar.js"), "w").close()
+        os.remove(os.path.join(root, "app/kitechart/web.py"))
+        # Opened by double-click (no terminal): a window says so, and nothing else runs.
+        os.mkdir(os.path.join(self.tmp, "bin"))
+        dialog = os.path.join(self.tmp, "bin", "kdialog")
+        with open(dialog, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\necho "$@" > "{self.tmp}/shown"\n')
+        os.chmod(dialog, 0o755)
+        code, out = self.check(root, "--run")
+        self.assertEqual(code, 1)
+        with open(os.path.join(self.tmp, "shown"), encoding="utf-8") as f:
+            shown = f.read()
+        for text in (out, shown):
+            self.assertIn("2 of its files are missing or empty", text)
+            self.assertIn("app/static/js/toolbar.js", text)
+            self.assertIn("app/kitechart/web.py", text)
+        self.assertFalse(os.path.exists(os.path.join(root, "data")))
+        open(os.path.join(root, "launcher/files.txt"), "w").close()  # the list itself arrived empty
+        self.assertEqual(self.check(root)[0], 1)
+
+
 class SetupStampTests(AppTestCase):
     def test_floorplan_and_launcher_agree_on_the_setup_stamp(self):
         from kitechart import floorplan
