@@ -162,32 +162,15 @@ function setTabHidden(page, hide) {
   }
   syncDefaultTf();
 }
-// Accounts ▾: Zerodha for account 1/2/3 in Edge, each in its own profile.
-// A ▾ menu: its button toggles it (closing the other menu), a click outside closes it.
-function bindDropdown(btnId, menuId, otherMenuId) {
-  const menu = document.getElementById(menuId);
-  document.getElementById(btnId).addEventListener("click", (e) => {
+// Tabs ▾: its button toggles the menu, a click outside closes it.
+function bindTabMenu() {
+  const menu = document.getElementById("tabMenu");
+  document.getElementById("btnTabMenu").addEventListener("click", (e) => {
     e.stopPropagation();
-    document.getElementById(otherMenuId).classList.add("hidden");
     menu.classList.toggle("hidden");
   });
   menu.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", () => menu.classList.add("hidden"));
-  return menu;
-}
-function bindAccountMenu() {
-  const menu = bindDropdown("btnAcctMenu", "acctMenu", "tabMenu");
-  menu.querySelectorAll(".acct-item").forEach((b) => b.addEventListener("click", async () => {
-    menu.classList.add("hidden");
-    const n = +b.dataset.account;
-    try {
-      const j = await postJson("/api/account/open", { account: n });
-      toast(`Opening Account ${n} in ${j.browser || "Edge"}`);
-    } catch (err) { toast(`Account ${n}: ${err.message}`, 4000); }
-  }));
-}
-function bindTabMenu() {
-  const menu = bindDropdown("btnTabMenu", "tabMenu", "acctMenu");
   menu.querySelectorAll("input[data-page]").forEach((cb) =>
     cb.addEventListener("change", () => setTabHidden(+cb.dataset.page, !cb.checked)));
   document.getElementById("planShow").addEventListener("change", (e) => setPlanHidden(!e.target.checked));

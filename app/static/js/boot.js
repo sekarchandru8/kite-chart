@@ -13,15 +13,9 @@ async function memTick() {
   fill.classList.toggle("warn", pct >= 75 && pct < 90);
   fill.classList.toggle("high", pct >= 90);
   document.getElementById("memSys").textContent = "sys " + Math.round(pct) + "%";
-  // Account browser windows (Accounts menu / Qty Updater): shown only while open.
-  const accts = Object.entries(j.firefox_accounts || {});
-  document.getElementById("memFfWrap").classList.toggle("hidden", !accts.length);
-  document.getElementById("memFf").textContent = fmtMb(j.firefox_mb || 0);
   document.getElementById("memMeter").title =
     "App RAM (PSS): " + fmtMb(j.app_mb) + "\n" +
     j.procs.map((p) => `  ${p.name} [${p.pid}]: ${fmtMb(p.mb)}`).join("\n") +
-    (accts.length ? `\n\nAccount browsers: ${fmtMb(j.firefox_mb)}\n` +
-      accts.map(([n, mb]) => `  Account ${n}: ${fmtMb(mb)}`).join("\n") : "") +
     `\n\nSystem: ${fmtMb(j.sys_used_mb)} / ${fmtMb(j.sys_total_mb)} used`;
 }
 function startMemMeter() {
@@ -55,7 +49,6 @@ async function boot() {
   bindRestoreModal();
   bindNav();
   bindTabMenu();
-  bindAccountMenu();
   bindSearch();
   bindWatchlist();
   bindDefaultTf();

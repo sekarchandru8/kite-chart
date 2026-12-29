@@ -204,10 +204,6 @@ Click **⧉** on a tab to open it in its own window.
 
 ![The Tabs menu](docs/images/menu-tabs.png)
 
-**Accounts ▾** opens Kite in Microsoft Edge (or Firefox, if Edge isn't installed), with up to three Zerodha accounts signed in side by side:
-
-![The Accounts menu](docs/images/menu-accounts.png)
-
 Before 09:15 and on holidays, the lists show the last trading session.
 
 ### Filters

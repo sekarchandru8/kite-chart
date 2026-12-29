@@ -1,5 +1,5 @@
 """Flask backend: request guard, the page and its files, and every /api route
-(login, settings, lists, candles, ticks, day P&L, Zerodha accounts)."""
+(login, settings, lists, candles, ticks, day P&L)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import logging
 import os
 import queue
 import re
-import shutil
-import subprocess
 import time
 from datetime import datetime
 from typing import Any, TypedDict
@@ -270,10 +268,10 @@ def api_time():
 # ---- memory -------------------------------------------------------------
 @app.get("/api/mem")
 def api_mem():
-    """Live RAM use of the app (Python + WebKit helper processes), of the
-    account browser windows (Edge or Firefox), and of the system, for the
-    top-bar meter. One /proc pass in Rust (PSS per process, RSS fallback)."""
-    return jsonify(kitecore.mem_report(os.getpid(), ACCOUNT_PROFILE_ROOTS))
+    """Live RAM use of the app (Python + WebKit helper processes) and of
+    the system, for the top-bar meter. One /proc pass in Rust (PSS per
+    process, RSS fallback)."""
+    return jsonify(kitecore.mem_report(os.getpid()))
 
 
 # ---- auth ---------------------------------------------------------------
@@ -671,50 +669,3 @@ def brk_open():
     """Open the report in its own native window; ok=False outside pywebview."""
     return _native_window("brk", "Zerodha Brokerage", f"{request.host_url}x/brk",
                           (1000, 640), (700, 400))
-
-
-# ---- Accounts: Zerodha in Microsoft Edge, one profile per account ----------
-# Each account gets its own Edge user-data dir (separate cookies and saved
-# logins), so the three accounts stay signed in side by side. Firefox (the
-# Qty Updater's profiles) is only the fallback when Edge is not installed.
-ZERODHA_URL = "https://kite.zerodha.com/"
-_PROFILE_BASE = os.path.join(os.path.expanduser("~"), ".local", "share", "qtyvol-kite")
-EDGE_CANDIDATES = ("microsoft-edge", "microsoft-edge-stable")
-EDGE_PROFILE_ROOT = os.path.join(_PROFILE_BASE, "edge")
-FIREFOX_CANDIDATES = ("firefox-esr", "firefox")
-FIREFOX_PROFILE_ROOT = os.path.join(_PROFILE_BASE, "firefox")
-ACCOUNT_PROFILE_ROOTS = [EDGE_PROFILE_ROOT, FIREFOX_PROFILE_ROOT]
-ACCOUNTS = (1, 2, 3)
-
-
-def _account_browser_cmd(n):
-    """(browser name, argv) to open Zerodha for account n: Edge, else Firefox."""
-    edge = next(filter(None, map(shutil.which, EDGE_CANDIDATES)), None)
-    if edge:
-        profile = os.path.join(EDGE_PROFILE_ROOT, f"account{n}")
-        os.makedirs(profile, exist_ok=True)
-        # Profile already open: Edge just adds a window to that instance.
-        return "Edge", [edge, f"--user-data-dir={profile}", "--no-first-run",
-                        "--no-default-browser-check", "--new-window", ZERODHA_URL]
-    firefox = next(filter(None, map(shutil.which, FIREFOX_CANDIDATES)), None)
-    if firefox:
-        profile = os.path.join(FIREFOX_PROFILE_ROOT, f"account{n}")
-        os.makedirs(profile, exist_ok=True)
-        return "Firefox", [firefox, "--profile", profile, "--new-window", ZERODHA_URL]
-    return None, None
-
-
-@app.post("/api/account/open")
-def api_account_open():
-    n = _body().get("account")
-    if n not in ACCOUNTS:
-        return jsonify({"ok": False, "error": "Unknown account"}), 400
-    name, cmd = _account_browser_cmd(n)
-    if not cmd:
-        return jsonify({"ok": False, "error": "Neither Microsoft Edge nor Firefox is installed"}), 500
-    try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
-    except OSError as e:
-        return jsonify({"ok": False, "error": f"{name} could not start: {e}"}), 500
-    return jsonify({"ok": True, "browser": name})

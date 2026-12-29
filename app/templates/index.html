@@ -24,11 +24,10 @@
 
     <button id="btnRefreshPage" class="btn" title="Refresh every chart on this page">⟳ Refresh page</button>
 
-    <!-- live RAM: this app, the account browser windows, the whole PC -->
+    <!-- live RAM: this app, the whole PC -->
     <div id="memMeter" class="mem-meter" title="RAM">
       <span class="mem-label">RAM</span>
       <span id="memApp" class="mem-app">–</span>
-      <span id="memFfWrap" class="mem-ff hidden">Accounts <b id="memFf"></b></span>
       <span class="mem-bar"><span id="memBarFill" class="mem-bar-fill"></span></span>
       <span id="memSys" class="mem-sys"></span>
     </div>
@@ -121,14 +120,6 @@
         <label><input type="checkbox" data-page="4" /> Active Stock Losers</label>
         <label><input type="checkbox" data-page="2" /> Static</label>
         <label><input type="checkbox" data-page="5" /> Watchlist</label>
-      </div>
-    </div>
-    <div class="tab-menu-wrap acct-wrap">
-      <button id="btnAcctMenu" class="tab-menu-btn" title="Open a Zerodha account in Microsoft Edge (its own profile, saved login)">Accounts ▾</button>
-      <div id="acctMenu" class="tab-menu hidden">
-        <button class="acct-item" data-account="1">Account 1</button>
-        <button class="acct-item" data-account="2">Account 2</button>
-        <button class="acct-item" data-account="3">Account 3</button>
       </div>
     </div>
   </nav>

@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import socket
 import sys
 import threading
@@ -19,7 +18,7 @@ from . import store
 from .store import APP_ROOT, DATA_DIR, IST, _port, _web_file
 from .kite import log, service
 from .ticker import ticker_hub
-from .web import APP_JS, BRK_HTML, CHART_LIB, CHART_LIB_BYTES, JS_FILES, EDGE_CANDIDATES, FIREFOX_CANDIDATES, INDEX_HTML, _no_store, app
+from .web import APP_JS, BRK_HTML, CHART_LIB, CHART_LIB_BYTES, JS_FILES, INDEX_HTML, _no_store, app
 
 
 # ---- Floorplan tab: what is connected to what ----------------------------------
@@ -357,14 +356,6 @@ def _fp_chartlib(F):
                    "hash matches; the chart panels use LightweightCharts.createChart")
 
 
-def _fp_browser(F):
-    for b in EDGE_CANDIDATES + FIREFOX_CANDIDATES:
-        p = shutil.which(b)
-        if p:
-            return FP_OK, f"Accounts 1/2/3 open in {b} ({p})"
-    return FP_FAIL, "neither Microsoft Edge nor Firefox installed — Account buttons won't work"
-
-
 def _fp_kitecore(F):
     miss = sorted(F.py_uses - F.kc_names)
     if miss:
@@ -444,18 +435,15 @@ FP_NODES = {
     "chartlib": (860, 110, 190, 56, "Chart library", "lightweight-charts · local", _fp_chartlib),
     "popout": (430, 190, 150, 56, "Pop-out windows", "⧉ tabs / stocks", None),
     "sse": (645, 190, 150, 56, "Live stream", "SSE /api/stream", None),
-    "acctbtn": (860, 190, 150, 56, "Account buttons", "Zerodha 1 / 2 / 3", None),
     "flask": (430, 545, 190, 56, "Flask server", "127.0.0.1", _fp_server),
     "service": (645, 545, 190, 56, "KiteService", "quotes · candles · lists", None),
     "ticker": (860, 545, 190, 56, "TickerHub", "websocket → SSE", None),
     "store": (430, 640, 190, 50, "Config store", "load / update", None),
     "brk": (645, 640, 190, 50, "Brokerage report", "today's trades", _fp_brk_rates),
-    "accounts": (860, 640, 190, 50, "Account launcher", "Edge / Firefox", None),
     "kitecore": (430, 820, 620, 44, "kitecore (compiled Rust module)", "", _fp_kitecore),
     "kiteapi": (1130, 300, 320, 56, "api.kite.trade", "Kite Connect REST", None),
     "kitews": (1130, 545, 320, 56, "ws.kite.trade", "live tick websocket", None),
-    "zerodha": (1130, 700, 320, 56, "kite.zerodha.com", "login / 2FA / accounts", None),
-    "browser": (1130, 890, 320, 56, "Edge / Firefox", "installed browser", _fp_browser),
+    "zerodha": (1130, 700, 320, 56, "kite.zerodha.com", "login / 2FA", None),
 }
 # (from, to, label, check, waypoints) — routed along the corridors between rooms
 FP_EDGES = [
@@ -470,7 +458,6 @@ FP_EDGES = [
     ("mainwin", "api", "REST calls", _fp_routes_all, [(600, 166), (600, 295)]),
     ("sse", "api", "", _fp_sse, [(720, 246), (720, 295)]),
     ("brkwin", "api", "", _fp_route_exists("/x/brk/data"), [(815, 166), (815, 295)]),
-    ("acctbtn", "api", "", _fp_route_exists("/api/account/open"), [(935, 246), (935, 295)]),
     ("api", "flask", "served by", _fp_ui_server, [(525, 480), (525, 545)]),
     ("mainwin", "chartlib", "draws charts with", _fp_chartlib,
      [(525, 110), (525, 90), (955, 90), (955, 110)]),
@@ -486,9 +473,6 @@ FP_EDGES = [
     ("ticker", "kitews", "live ticks", _fp_ticker, [(1050, 573), (1130, 573)]),
     ("service", "zerodha", "login / 2FA", _fp_host("kite.zerodha.com", "Zerodha login"),
      [(790, 601), (790, 622), (1080, 622), (1080, 728), (1130, 728)]),
-    ("accounts", "browser", "opens", _fp_browser,
-     [(955, 690), (955, 740), (1098, 740), (1098, 918), (1130, 918)]),
-    ("browser", "zerodha", "", _fp_host("kite.zerodha.com", "Zerodha website"), [(1290, 890), (1290, 756)]),
     ("service", "kitecore", "Rust calls", _fp_kitecore, [(645, 590), (632, 590), (632, 820)]),
     ("brk", "kitecore", "charges", _fp_rust_mod("brokerage"), [(740, 690), (740, 820)]),
 ]

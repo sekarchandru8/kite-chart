@@ -17,7 +17,7 @@ from unittest import mock
 from kiteconnect import exceptions as kite_ex
 
 from test_kitedesktop import AppTestCase  # noqa: F401  (also blocks the network, no keyring)
-from kitechart import kite, kite_candles, kite_client, kite_market, kite_quotes, store, ticker, web
+from kitechart import kite, kite_candles, kite_client, kite_market, kite_quotes, store, ticker
 from kitechart.kite_client import FastKiteConnect, KiteError, SessionExpired
 
 IST = store.IST
@@ -501,20 +501,6 @@ class RouteTests(KiteDataCase):
         self.assertEqual(post({"page": 2}).get_json(), {"ok": False})     # plain browser: page uses window.open
         self.assertEqual(post({"page": 9}).status_code, 400)
         self.assertEqual(post({"stock": "X" * 41}).status_code, 400)
-
-    def test_account_buttons(self):
-        post = lambda n: self.client.post("/api/account/open", json={"account": n}, headers=self.SAME)
-        self.assertEqual(post(4).status_code, 400)
-        with mock.patch.object(web.shutil, "which", return_value=None):
-            r = post(1)
-        self.assertEqual(r.status_code, 500)
-        self.assertEqual(r.get_json()["error"], "Neither Microsoft Edge nor Firefox is installed")
-        with mock.patch.object(web.shutil, "which", side_effect=lambda n: "/usr/bin/" + n if n == "firefox" else None), \
-                mock.patch.object(web.subprocess, "Popen") as popen, \
-                mock.patch.object(web, "FIREFOX_PROFILE_ROOT", self.tmp):
-            r = post(2)
-        self.assertEqual(r.get_json(), {"ok": True, "browser": "Firefox"})
-        self.assertIn("account2", popen.call_args[0][0][2])
 
 
 # =============================================================================

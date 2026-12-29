@@ -101,7 +101,7 @@ app/
     session.js            saving settings, login, session countdown (8 h / 06:00 IST)
     sync.js               polling, the lists, live ticks
     toolbar.js            filters, leverage filter, amount -> qty, API keys
-    tabs.js               pages, tabs, popouts, stock tabs, accounts
+    tabs.js               pages, tabs, popouts, stock tabs
     watchlist.js          the Watchlist page
     boot.js               RAM meter and boot(), which starts the page
                         A new script file goes in JS_FILES and in

@@ -1060,7 +1060,7 @@ class FloorplanDrawingTests(AppTestCase):
         labels = re.findall(r'class="ct">([^<]*)<', page)
         self.assertGreater(len(labels), 20)
         self.assertLessEqual(max(map(len, labels)), 17)                        # 118 px wide pills
-        self.assertIn("/api/account/open", labels)                             # just fits: not cut
+        self.assertIn("/api/keys/restore", labels)                              # just fits: not cut
         self.assertIn("/static/vendor/lightweight-charts", page)               # whole name in the tooltip
         nodes = re.findall(r'<g class="node (\w+)" data-k="[^"]*">(.*?)</g>', page, re.S)
         self.assertEqual({st for st, body in nodes if "<circle" not in body}, {"plain"})
