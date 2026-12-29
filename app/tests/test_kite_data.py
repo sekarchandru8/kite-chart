@@ -6,18 +6,21 @@ run too. No network: test_kitedesktop's guards apply."""
 
 from __future__ import annotations
 
+import io
 import json
 import queue
 import threading
 import time
 import unittest
+import zipfile
 from datetime import datetime, timedelta
 from unittest import mock
 
+import requests
 from kiteconnect import exceptions as kite_ex
 
 from test_kitedesktop import AppTestCase  # noqa: F401  (also blocks the network, no keyring)
-from kitechart import kite, kite_candles, kite_client, kite_market, kite_quotes, store, ticker
+from kitechart import kite, kite_candles, kite_client, kite_market, kite_quotes, market_cap, store, ticker, web
 from kitechart.kite_client import FastKiteConnect, KiteError, SessionExpired
 
 IST = store.IST
@@ -396,6 +399,108 @@ class CandleTests(KiteDataCase):
 
 
 # =============================================================================
+# company-size ranks from NSE's market-cap file (market_cap.py)
+# =============================================================================
+MCAP_HEAD = "Trade Date,Symbol,Series,Security Name,Category,Issue Size,Market Cap(Rs.)              \n"
+
+
+def pr_zip(*rows, name="mcap21122026.csv", head=MCAP_HEAD) -> bytes:
+    """NSE's end-of-day zip with (symbol, series, market cap) rows, padded like the real one."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("readme.txt", "x")
+        z.writestr(name, head + "".join(f"21 DEC 2026,{s},{se},NAME   ,Listed,   10,   {cap}   \n" for s, se, cap in rows))
+    return buf.getvalue()
+
+
+PR_ZIP = pr_zip(("INFY", "EQ", "500.00"), ("Total", "", "9999.00"), ("SBIN", "EQ", "900.00"), ("TINY", "SM", "5.00"),
+                ("ABC", "BE", "50.00"), ("AREIT", "RR", "800.00"), ("BAJAJ-AUTO", "EQ", "300.00"))
+
+
+class MarketCapTests(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        self.asked: list[str] = []
+        self.files = {"PR211226.zip": PR_ZIP}
+        for target, name, new in ((market_cap.requests, "get", self.fake_get), (market_cap, "datetime", mock.Mock())):
+            p = mock.patch.object(target, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+        self.today(2026, 12, 23)
+        self.mc = market_cap.MarketCapRanks()
+
+    def today(self, *ymd):
+        market_cap.datetime.now.return_value = datetime(*ymd, 12, 0, tzinfo=IST)
+
+    def fake_get(self, url, **_kw):
+        name = url.rsplit("/", 1)[1]
+        self.asked.append(name)
+        r = requests.Response()
+        r.status_code = 200 if name in self.files else 404
+        r._content = self.files.get(name, b"")
+        return r
+
+    def test_eq_companies_only_biggest_first(self):
+        self.assertEqual(market_cap.parse(PR_ZIP), ["SBIN", "INFY", "BAJAJ-AUTO"])   # no BE, SME, REIT or total
+
+    def test_newest_file_is_found_ranked_and_kept_for_the_next_start(self):
+        self.mc.refresh()
+        self.assertEqual(self.asked, ["PR231226.zip", "PR221226.zip", "PR211226.zip"])
+        again = market_cap.MarketCapRanks()                        # a restart, NSE not needed
+        again._next_check = float("inf")
+        self.assertEqual(again.ranks(["SBIN", "ABC-BE", "BAJAJ-AUTO", "NIFTYBEES", "SBIN-N1"]),
+                         {"SBIN": [1, 3], "ABC-BE": None, "BAJAJ-AUTO": [3, 3], "NIFTYBEES": None, "SBIN-N1": None})
+        self.asked.clear()
+        again.refresh()                                            # nothing newer: not downloaded again
+        self.assertEqual(self.asked, ["PR231226.zip", "PR221226.zip"])
+        self.files["PR231226.zip"] = pr_zip(("INFY", "EQ", "1000"), ("SBIN", "EQ", "900"))
+        again.refresh()
+        self.assertEqual(again.ranks(["INFY"]), {"INFY": [1, 2]})
+
+    def test_background_check_keeps_the_old_list_when_nse_fails(self):
+        self.mc.refresh()
+        self.files = {"PR231226.zip": b"<html>blocked</html>"}
+        self.assertTrue(self.mc._lock.acquire(blocking=False))
+        self.mc._refresh_bg()                                      # what the thread runs: never raises
+        self.assertFalse(self.mc._lock.locked())
+        self.assertLessEqual(self.mc._next_check, time.monotonic() + market_cap.RETRY_AFTER)
+        self.assertEqual(self.mc.ranks(["SBIN"]), {"SBIN": [1, 3]})
+
+    def test_ranks_start_the_background_check(self):
+        go, get = threading.Event(), market_cap.requests.get
+        with mock.patch.object(market_cap.requests, "get", lambda *a, **k: go.wait(5) and get(*a, **k)):
+            self.assertEqual(self.mc.ranks(["SBIN"]), {"SBIN": None})   # NSE is slow: answers at once
+            go.set()
+            self.join_check()
+        self.assertEqual(self.mc.ranks(["SBIN"]), {"SBIN": [1, 3]})
+
+    @staticmethod
+    def join_check():
+        for t in threading.enumerate():
+            if t.name == "market-cap":
+                t.join(5)
+
+    def test_damaged_files(self):
+        for body in (b"nope", pr_zip(name="other.csv"), pr_zip(), pr_zip(("A", "EQ", "1"), head="a,b\n")):
+            with self.assertRaises(ValueError):
+                market_cap.parse(body)
+        # damaged, or saved by the version that ranked every series: not used
+        for saved in ('{"day": 5}', '{"day": "2026-12-21", "symbols": ["SBIN"]}'):
+            with open(self.mc._path(), "w") as f:
+                f.write(saved)
+            mc = market_cap.MarketCapRanks()
+            mc._next_check = float("inf")
+            self.assertEqual((mc.ranks(["SBIN"]), mc._day), ({"SBIN": None}, ""))
+
+    def test_route(self):
+        self.mc.refresh()
+        self.mc._next_check = float("inf")
+        with mock.patch.object(web, "market_cap", self.mc):
+            r = self.client.get("/api/ranks?symbols=INFY,NOPE", headers={"Host": "127.0.0.1:5000"})
+        self.assertEqual(r.get_json(), {"ranks": {"INFY": [2, 3], "NOPE": None}})
+
+
+# =============================================================================
 # the routes the page calls (web.py): request in, JSON and status code out
 # =============================================================================
 class RouteTests(KiteDataCase):
@@ -572,15 +677,15 @@ class RawClientTests(unittest.TestCase):
 
     def test_every_interval_stays_within_zerodhas_range_limit(self):
         now = datetime(2026, 12, 22, 10, 57, 3)
-        for interval, requests in (("day", 1), ("week", 1), ("month", 2)):
+        for interval, n_requests in (("day", 1), ("week", 1), ("month", 2)):
             with self.subTest(interval=interval):
                 native, lookback = store.INTERVAL_PLAN[interval]
                 k, pace = self.zerodha_days(), mock.Mock()
                 # the request leaves a little after its start was worked out (pacing)
                 k.historical_series(1, now - lookback, now + timedelta(seconds=5), native,
                                     None if interval == "day" else interval, pace)
-                self.assertEqual(k.reqsession.request.call_count, requests)
-                self.assertEqual(pace.call_count, requests - 1, "each extra request waits its turn")
+                self.assertEqual(k.reqsession.request.call_count, n_requests)
+                self.assertEqual(pace.call_count, n_requests - 1, "each extra request waits its turn")
 
     def test_monthly_bars_are_whole_across_the_two_requests(self):
         now = datetime(2026, 12, 22, 10, 57, 3)

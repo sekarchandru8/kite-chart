@@ -21,6 +21,7 @@ The Python side lives in the kitechart/ package (this file only starts it):
       kite_quotes.py          instruments, search, quotes, circuits, leverage
       kite_market.py          Kite's own market lists (ranked in Rust)
       kite_candles.py         historical candles (paced, cached in Rust)
+  * kitechart/market_cap.py  company-size ranks, from NSE's daily file
   * kitechart/ticker.py     KiteTicker websocket -> browser (Server-Sent Events)
   * kitechart/web.py        Flask backend + routes, serving the HTML/CSS/JS
                             frontend (app/templates/, app/static/)

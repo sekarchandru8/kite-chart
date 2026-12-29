@@ -193,8 +193,7 @@ function openStockTab(symbol, name, indicators) {
     }, grid, { stock: true });
     // Set after building: the symbol may come from the URL, so keep it out of innerHTML.
     p.state.symbol = symbol;
-    p.symEl.textContent = symbol;
-    if (name) { const sm = document.createElement("small"); sm.textContent = name; p.symEl.append(" ", sm); }
+    p.showSymbol(name);
     return p;
   });
   let tab = null;
@@ -221,6 +220,7 @@ function openStockTab(symbol, name, indicators) {
   if (loggedIn) {
     panels.forEach((p) => p.reload(true));
     leverageTick(panels);
+    rankTick(panels);
     syncSubscriptions();
   }
 }

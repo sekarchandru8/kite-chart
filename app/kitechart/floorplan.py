@@ -30,7 +30,7 @@ from .web import APP_JS, BRK_HTML, CHART_LIB, CHART_LIB_BYTES, JS_FILES, INDEX_H
 # module). Only the three outside hosts are probed: a plain TCP connect each, in
 # parallel, so the whole check takes at most one timeout. Nothing is sent.
 FP_OK, FP_FAIL, FP_IDLE = "ok", "fail", "idle"
-FP_HOSTS = ("api.kite.trade", "ws.kite.trade", "kite.zerodha.com")
+FP_HOSTS = ("api.kite.trade", "ws.kite.trade", "kite.zerodha.com", "nsearchives.nseindia.com")
 FP_DESKTOP = os.path.join(APP_ROOT, "Kite Chart.desktop")
 FP_LAUNCHER = os.path.join(APP_ROOT, "launcher", "KiteChart.sh")
 FP_VENV = os.path.join(APP_ROOT, ".venv")
@@ -444,6 +444,8 @@ FP_NODES = {
     "kiteapi": (1130, 300, 320, 56, "api.kite.trade", "Kite Connect REST", None),
     "kitews": (1130, 545, 320, 56, "ws.kite.trade", "live tick websocket", None),
     "zerodha": (1130, 700, 320, 56, "kite.zerodha.com", "login / 2FA", None),
+    "nse": (1130, 830, 320, 56, "nsearchives.nseindia.com", "company-size ranks (daily file)",
+            _fp_host("nsearchives.nseindia.com", "NSE market-cap list")),
 }
 # (from, to, label, check, waypoints) — routed along the corridors between rooms
 FP_EDGES = [

@@ -22,6 +22,7 @@ from werkzeug.exceptions import HTTPException
 from . import transfer
 from .store import CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, SECRET_FIELDS, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
 from .kite import KiteError, SessionExpired, log, service, warn_throttled
+from .market_cap import market_cap
 from .ticker import ticker_hub
 
 
@@ -532,6 +533,12 @@ def api_leverage():
     # "none" (hide it under the filter) from "not fetched yet".
     return _by_symbols("leverage", service.leverage_many,
                        lambda symbols, data: {s: data.get(s) for s in symbols})
+
+
+@app.get("/api/ranks")
+def api_ranks():
+    # [rank, companies] by market cap (NSE's list); null for a symbol without one.
+    return _by_symbols("ranks", market_cap.ranks)
 
 
 @app.post("/api/subscribe")

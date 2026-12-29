@@ -74,6 +74,7 @@ async function refreshAllPages() {
     ? fillPanels(P[page], lists[LIST_PAGES[page]] || [], s.logged_in, true)
     : s.logged_in ? panelsOf(page).filter((p) => p.state.symbol).map((p) => () => p.liveUpdate()) : [];
   const pending = new Map(order.map((n) => [n, jobsFor(n)]));
+  rankTick();            // not awaited: the charts don't wait for it
   syncSubscriptions();   // keep the live websocket pointed at every page's symbols
   // Visible page first, all at once. Then the rest one chart at a time, always
   // taking the page now on screen next — switching tabs mid-refresh moves that
@@ -104,7 +105,7 @@ function fillPanels(panels, rows, loggedIn, clearEmpty = false) {
       if (p.state.symbol) p.clearSymbol();
     } else if (g && g.symbol && g.symbol !== p.state.symbol) {
       if (loggedIn) jobs.push(() => p.setSymbol(g.symbol, g.name));
-      else { p.state.symbol = g.symbol; p.symEl.innerHTML = `${g.symbol} <small>${g.name || ""}</small>`; p.setLeverage(); }
+      else { p.state.symbol = g.symbol; p.showSymbol(g.name); p.setLeverage(); }
     } else if (loggedIn && p.state.symbol) {
       jobs.push(() => p.liveUpdate());
     }
@@ -118,7 +119,7 @@ function fillPanels(panels, rows, loggedIn, clearEmpty = false) {
     if (!sym) continue;
     if (shown.has(sym)) {
       p.state.symbol = "";
-      p.symEl.innerHTML = "—";
+      p.showSymbol();
       p.setLeverage();
     } else {
       shown.add(sym);
@@ -183,6 +184,15 @@ async function leverageTick(ps = shownPanels()) {
     // Every asked symbol comes back; null means Zerodha gave no leverage.
     if (p.state.symbol in map) p.setLeverage(map[p.state.symbol]);
   }
+}
+// Company-size rank (after the symbol), from NSE's market-cap list.
+// Runs on every refresh cycle; a newly swapped-in stock also asks straight away.
+async function rankTick(ps = shownPanels()) {
+  if (!loggedIn) return;
+  const map = await fetchBySymbols("/api/ranks", ps);
+  if (!map) return;
+  for (const p of ps)
+    if (p.state.symbol in map) p.setRank(map[p.state.symbol]);   // null: no rank
 }
 function startLeverage() {
   clearInterval(leverageTimer);

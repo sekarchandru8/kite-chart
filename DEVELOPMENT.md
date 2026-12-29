@@ -4,7 +4,7 @@ How Kite 2×2 Charts is built, tested and checked. To install and use it, see [R
 
 ## How the lists are built
 
-Everything comes from Kite Connect.
+Everything comes from Kite Connect. (Only the company-size rank after a chart's symbol doesn't: Kite has no market caps, so `market_cap.py` takes them from NSE's daily PRddmmyy.zip, looked for hourly in the background.)
 
 ```text
 1. Kite's instrument list gives every NSE equity (EQ series; BE/SM/GB...
@@ -77,6 +77,7 @@ app/
                             leverage (one gate: Kite's 1 quote call a second)
     kite_market.py          Kite's own lists: top gainers / losers / most active
     kite_candles.py         historical candles for the charts
+    market_cap.py        company-size ranks, from NSE's daily file
     tls.py                certificate checks on every connection to Zerodha
     ticker.py             live ticks (KiteTicker websocket -> the page)
     web.py                Flask: request guard, page files, every /api route
@@ -124,6 +125,7 @@ data/
   kitechart.log         errors, warnings and logins; look here if something goes
                         wrong (trimmed to its last 5,000 lines past 2 MB)
   setup.log             what the last setup did
+  market-cap.json      NSE's EQ companies by size, from its newest daily file
   login-transfer.json   encrypted login copy, once you set a passphrase
 .venv/                  private Python environment (hidden folder)
 wheels/                 libraries + built Rust core, for moving to another PC
@@ -178,11 +180,11 @@ cd kitecore && cargo test
 .venv/bin/python -m unittest discover -s app/tests -v
 ```
 
-138 tests (one of them runs the JavaScript tests below).
+143 tests (one of them runs the JavaScript tests below).
 
 **`test_kitedesktop.py`**: config.json loading / repair / owner-only saving, the request guard (other websites can't drive the app), login status and the session (8 h, or Zerodha's 06:00 IST logout if that comes first), API keys + password saving, the whole 2FA login against a fake Zerodha (password, code, token saved in the keyring; each failure explained), /callback refusing logins the app didn't start (one-time code: wrong, replayed, expired), certificate checks (a fake ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed through it), the data routes failing cleanly when logged out, the login secrets in the keyring (moving old ones in, never losing one when the keyring is missing, locked, refusing or silent), the local chart library matching its integrity hash, malformed requests answered with a clear error (never a crash) and unexpected ones logged with their traceback, failures being logged, a clean log (no Flask banner, no colour codes), and the Floorplan seeing every route, Python file and script file.
 
-**`test_kite_data.py`**: everything that fetches market data, against a fake Kite: instruments + search, quotes / LTP / circuits and their caches, MIS leverage (one basket call, then one by one if it fails), the 1-per-second quote pacing, the market sweep and the four lists, candles (paced, cached, refreshed with a one-bar overlap, monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the live-tick hub (several windows, a slow one never blocks the rest) and every data route.
+**`test_kite_data.py`**: everything that fetches market data, against a fake Kite: instruments + search, quotes / LTP / circuits and their caches, MIS leverage (one basket call, then one by one if it fails), the 1-per-second quote pacing, the market sweep and the four lists, candles (paced, cached, refreshed with a one-bar overlap, monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the company-size ranks from NSE's file, the live-tick hub (several windows, a slow one never blocks the rest) and every data route.
 
 How much of the code the tests run: `.venv/bin/python tools/coverage_report.py` (89% of lines and branches; the rest is mostly the window itself and the Floorplan's drawing).
 
@@ -198,7 +200,7 @@ Two tests can fail in the first minute after 06:00 IST, when Zerodha ends every 
 node --test app/tests/js/*.test.js
 ```
 
-26 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the qty badge, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
+29 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the qty badge, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
 
 ### Against the real Zerodha
 

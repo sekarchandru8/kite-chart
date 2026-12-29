@@ -30,7 +30,7 @@ class ChartPanel {
     el.className = "panel";
     el.innerHTML = `
       <div class="panel-head">
-        <span class="sym" title="double-click to copy symbol">${this.state.symbol || "—"}</span>
+        <span class="sym" title="double-click to copy symbol"></span>
         <span class="lev-badge" title="Intraday (MIS) leverage — refreshed every 5 min"></span>
         <span class="new-badge">● NEW</span>
         <span class="frozen-badge">● frozen</span>
@@ -65,6 +65,9 @@ class ChartPanel {
     this.wrap = el.querySelector(".chart-wrap");
     this.overlay = el.querySelector(".overlay");
     this.symEl = el.querySelector(".sym");
+    this.rankEl = document.createElement("span");
+    this.rankEl.className = "rank";
+    this.showSymbol();
     this.levEl = el.querySelector(".lev-badge");
     this.lockEl = el.querySelector(".lock-badge");
     this.lev = undefined;        // MIS leverage: number, null = none, undefined = not fetched yet
@@ -225,15 +228,36 @@ class ChartPanel {
     this.state.frozen = false;          // new stock -> jump to live candle
     this.state.visible_range = null;
     this.el.classList.remove("frozen");
-    this.symEl.innerHTML = `${symbol}${name ? ` <small>${name}</small>` : ""}`;
+    this.showSymbol(name);
     this.setLeverage();                 // old stock's leverage no longer applies
     this._resetLtpClock();              // ...nor its price-freeze clock
     leverageTick([this]);               // fetch the new one now, not in 5 min
+    rankTick([this]);
     this._flashNew();                   // glow + "NEW" badge so a swap is obvious
     persist();
     syncSubscriptions();                // re-point the live stream at once
     this._kiteLast = null;              // bars of another stock
     return this.reload(true);
+  }
+
+  // The chart's heading: symbol, rank (blank until setRank) and company name.
+  showSymbol(name) {
+    this.symEl.textContent = this.state.symbol || "—";
+    this.setRank(null);                 // the old stock's rank no longer applies
+    this.symEl.append(this.rankEl);
+    if (name) {
+      const small = document.createElement("small");
+      small.textContent = name;
+      this.symEl.append(" ", small);
+    }
+  }
+
+  // "-12/2470" after the symbol: 12th biggest of 2470 companies. Only shown:
+  // copying uses state.symbol. r: [rank, total], or null = not ranked.
+  setRank(r) {
+    this.rankEl.textContent = r ? `-${r[0]}/${r[1]}` : "";
+    this.rankEl.title = r ? `Company size: ${r[0]} of ${r[1]} NSE companies (EQ stocks) by market cap`
+      + " (1 = biggest)\nDouble-click copies the symbol only" : "";
   }
 
   // MIS leverage chip beside the symbol: "5.00x", "3.83x", or hidden.
@@ -307,7 +331,7 @@ class ChartPanel {
     this.state.frozen = false;
     this.state.visible_range = null;
     this.el.classList.remove("frozen");
-    this.symEl.innerHTML = "—";
+    this.showSymbol();
     this.candles = [];
     this._candleMap = new Map();
     this._kiteLast = null;

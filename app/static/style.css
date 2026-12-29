@@ -362,6 +362,7 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
   user-select: none;
 }
 .sym small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.sym .rank { font-weight: 600; color: #6f9bff; }
 /* MIS leverage chip — its own element, so copying the symbol never picks it up */
 .lev-badge {
   color: #f0b90b;

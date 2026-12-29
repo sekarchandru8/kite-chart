@@ -25,6 +25,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 - **Indicators:** SMA, VWAP with bands, volume, volume profile, fair value gaps and order blocks
 - **Timeframes** from 1 minute to 1 month
 - **Quantity on every chart:** what your amount buys with the stock's MIS leverage
+- **Company-size rank after every symbol**, by market cap among NSE's EQ stocks
 - **Watchlist**, your own symbols, and tabs that open in separate windows
 - **Zerodha Brokerage window:** today's P&L after all charges
 - **Login secrets in the system keyring**, not in a plain file
@@ -126,6 +127,7 @@ If the **Login** button doesn't work, open **API keys** and use **Log in on Zero
 | On the chart | What it means |
 |---|---|
 | **APOLLOPIPE** | The stock's symbol. Double-click it to copy it. |
+| **-1181/2470** (right after the symbol, as in APOLLOPIPE-1181/2470) | The company's size: its rank by market value (market cap) among NSE's normally traded (EQ) companies, 1 being the biggest. Updated from NSE's daily file. Blank for anything else, such as an ETF, an SME stock or a delivery-only (BE/BZ) stock. It is never copied with the symbol. |
 | **4.32x** | The stock's intraday (MIS) leverage |
 | **5m** | This chart's timeframe, from 1 minute to 1 month |
 | **Qty 95** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold. It uses Kite's latest price, which after the market closes can differ slightly from the last candle. |
@@ -264,6 +266,7 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 - If no keyring can be used, they stay in `data/config.json`, readable only by your user account.
 - The copy for a new PC is encrypted with your passphrase, which isn't saved anywhere.
 - Every connection to Zerodha checks its certificate.
+- The company-size ranks come from NSE's public website. Nothing about you or your stocks is sent there.
 - Git ignores the `data` folder. **Never publish or share it.**
 
 ## Troubleshooting

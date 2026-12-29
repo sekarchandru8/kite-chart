@@ -178,6 +178,29 @@ test("qty badge after the close: stays on Kite's last price when a candle's clos
   assert.equal(qty(), "");
 });
 
+// ---- rank after the symbol ------------------------------------------------------
+test("rank: shown as -rank/total after the symbol, never copied, gone with the stock", async () => {
+  const page = freshPage();
+  const p = makePanel(page);
+  let asked;
+  p.symEl.append = (...n) => { p.symEl.nodes = n; };
+  p.showSymbol();
+  assert.deepEqual([p.symEl.textContent, p.symEl.nodes[0], p.rankEl.textContent], ["SBIN", p.rankEl, ""]);
+  page.ctx.fetch = async (url) => {
+    asked = url;
+    return { ok: true, status: 200, json: async () => ({ ranks: { SBIN: [12, 2470] } }) };
+  };
+  page.run("loggedIn = true");
+  await page.run("rankTick")([p]);
+  assert.equal(asked, "/api/ranks?symbols=SBIN");
+  assert.equal(p.rankEl.textContent, "-12/2470");
+  assert.equal(p.state.symbol, "SBIN");         // what a double-click copies
+  p.state.symbol = "TCS"; p.showSymbol();       // another stock: the old rank goes
+  assert.deepEqual([p.symEl.textContent, p.rankEl.textContent], ["TCS", ""]);
+  p.setRank([3, 2470]); p.setRank(null);        // no rank
+  assert.equal(p.rankEl.textContent, "");
+});
+
 // ---- legend and price-axis titles -------------------------------------------
 function legendPanel(page) {
   const start = ist(2026, 12, 22, 9, 15);
