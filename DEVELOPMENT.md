@@ -120,6 +120,7 @@ launcher/
                         one is missing or empty (a copy cut short). Add new files
                         to it; a test fails until you do
   KiteChart.sh          installs libraries + builds Rust if needed, then runs the app
+  update.sh             updates this folder from GitHub (--on: every 5 minutes)
   icon.png              launcher icon
 data/
   config.json           your settings and Kite API key / User ID (created on
@@ -128,6 +129,7 @@ data/
   kitechart.log         errors, warnings and logins; look here if something goes
                         wrong (trimmed to its last 5,000 lines past 2 MB)
   setup.log             what the last setup did
+  update.log            what the automatic updates did
   market-cap.json      NSE's EQ companies by size, from its newest daily file
   login-transfer.json   encrypted login copy, once you set a passphrase
 .venv/                  private Python environment (hidden folder)

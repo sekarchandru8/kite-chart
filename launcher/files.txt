@@ -49,3 +49,4 @@ kitecore/src/pyfloat.rs
 kitecore/src/ticks.rs
 launcher/KiteChart.sh
 launcher/icon.png
+launcher/update.sh

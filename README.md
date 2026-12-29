@@ -240,15 +240,22 @@ This button opens a window with today's profit or loss after Zerodha's charges, 
 
 ## Updating
 
-Close Kite Chart, then in a terminal:
+To let Kite Chart update itself from GitHub, run this once on each PC, in a terminal:
 
 ```bash
 cd ~/kite-chart-linux
-git checkout -- "Kite Chart.desktop"
-git pull
+./launcher/update.sh --on
 ```
 
-Open Kite Chart again. If the update needs it, setup runs by itself first. Your settings and login stay as they are. (The second command undoes the icon path that the app writes into its launcher, which could otherwise stop the update. The app puts it back.)
+It then checks GitHub every 5 minutes while you are logged in to the desktop. An update installs while Kite Chart is closed, and a notification says so. If the app is open, the update waits until you close it. If the update needs it, setup runs by itself the next time you open Kite Chart. Your settings and login stay as they are, and a file you changed yourself is never overwritten.
+
+| Command | What it does |
+|---|---|
+| `./launcher/update.sh` | Check now |
+| `./launcher/update.sh --status` | Is it on, and what it did last |
+| `./launcher/update.sh --off` | Turn it off |
+
+After moving the folder, run `--on` again.
 
 ## Moving to another PC
 
