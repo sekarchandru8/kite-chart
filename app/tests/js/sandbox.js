@@ -49,7 +49,7 @@ function fakeSeries(name = "") {
 }
 
 // Load the page's scripts. `nowMs` is the fake wall clock (ms since epoch).
-function loadPage() {
+function loadPage(search = "") {
   const clock = { nowMs: Date.UTC(2026, 11, 22, 4, 30) };   // Tue 10:00 IST
   const RealDate = Date;
   class FakeDate extends RealDate {
@@ -65,7 +65,7 @@ function loadPage() {
   };
   const ctx = {
     console, document, Date: FakeDate, URLSearchParams, Intl, Math, JSON,
-    location: { search: "", origin: "http://127.0.0.1:5000" }, navigator: {},
+    location: { search, origin: "http://127.0.0.1:5000" }, navigator: {},
     localStorage: { getItem: () => null, setItem() {} },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     requestAnimationFrame: () => 0, addEventListener() {},

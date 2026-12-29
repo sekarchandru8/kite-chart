@@ -211,7 +211,8 @@ def api_popout():
         if len(stock) > 40:
             return jsonify({"ok": False, "error": "bad symbol"}), 400
         key = "stock:" + stock
-        query = urlencode({"stock": stock, "name": str(body.get("name") or "")})
+        query = urlencode({"stock": stock, "name": str(body.get("name") or ""),
+                           "ind": str(body.get("ind") or "")})
         title = stock
     elif page in (1, 2, 3, 4, 6):
         key = page

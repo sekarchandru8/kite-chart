@@ -195,7 +195,10 @@ function bindTabMenu() {
 }
 // One stock on 1m / 5m / 15m / 1D in a tab of its own, with indicators copied
 // from the chart it was opened from. Already open: just switch to it.
+// A popped-out page has no tab bar, so there the stock gets a window of its own
+// and the page's charts stay where they are.
 function openStockTab(symbol, name, indicators) {
+  if (POPOUT_PAGE) return popOutStock(symbol, name, indicators);
   if (stockTabs.has(symbol)) return switchPage(symbol);
   const grid = document.createElement("div");
   grid.className = "grid hidden";
@@ -222,7 +225,7 @@ function openStockTab(symbol, name, indicators) {
     tab.querySelector(".tab-name").textContent = symbol;
     tab.addEventListener("click", () => switchPage(symbol));
     tab.querySelector(".popout").addEventListener("click", (e) => {
-      e.stopPropagation(); popOutStock(symbol, name);
+      e.stopPropagation(); popOutStock(symbol, name, panels[0].state.indicators);
     });
     tab.querySelector(".tab-close").addEventListener("click", (e) => {
       e.stopPropagation(); closeStockTab(symbol);
@@ -248,12 +251,21 @@ function closeStockTab(symbol) {
   if (activePage === symbol) switchPage(mainPage);
   syncSubscriptions();
 }
-// Move a stock tab into its own window; the tab closes here.
-async function popOutStock(symbol, name) {
-  await openNative("/api/popout", { stock: symbol, name },
-                   `/?stock=${encodeURIComponent(symbol)}&name=${encodeURIComponent(name || "")}`,
+// Open a stock in its own window, with the same indicators switched on; its tab
+// here, if it has one, closes.
+async function popOutStock(symbol, name, indicators) {
+  const ind = IND.map(([k]) => k).filter((k) => indicators[k]?.enabled).join(",");
+  await openNative("/api/popout", { stock: symbol, name, ind },
+                   "/?" + new URLSearchParams({ stock: symbol, name: name || "", ind }),
                    `stock-${symbol}`, "width=1200,height=800");
   closeStockTab(symbol);
+}
+// A stock window's indicators: `base` (a chart's settings) with only the ones
+// listed in the window's ?ind= switched on. No ?ind=: `base` as it is.
+function popoutIndicators(base, ind) {
+  if (ind === null) return base;
+  const on = ind.split(",");
+  return Object.fromEntries(IND.map(([k]) => [k, { ...base[k], enabled: on.includes(k) }]));
 }
 // Today's P&L after Zerodha charges, in its own window.
 async function openBrokerage() {

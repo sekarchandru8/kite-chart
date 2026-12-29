@@ -192,7 +192,7 @@ Click **⧉** on a tab to open it in its own window.
 
 ![The Static page, searching for a symbol](docs/images/static.png)
 
-**One stock, four timeframes**: click **⊞** on any chart to open that stock in its own tab with 1m, 5m, 15m and 1D charts. Click **✕** on the tab to close it.
+**One stock, four timeframes**: click **⊞** on any chart to open that stock in its own tab with 1m, 5m, 15m and 1D charts. Click **✕** on the tab to close it. In a page opened in its own window, **⊞** opens the stock in another new window.
 
 ![A stock in its own tab with four timeframes](docs/images/stock-tab.png)
 

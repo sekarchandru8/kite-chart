@@ -60,8 +60,9 @@ async function boot() {
   bindWatchlist();
   bindDefaultTf();
   switchPage(activePage);   // sets visibility
-  // Stock popout: its indicators come from the first Top Gainers chart.
-  if (POPOUT_STOCK) openStockTab(POPOUT_STOCK, URL_PARAMS.get("name") || "", CONFIG.charts[0].indicators);
+  // Stock popout: the indicators of the chart it was opened from.
+  if (POPOUT_STOCK) openStockTab(POPOUT_STOCK, URL_PARAMS.get("name") || "",
+                                 popoutIndicators(CONFIG.charts[0].indicators, URL_PARAMS.get("ind")));
   tick();                   // first load of every page (active page first)
   startPolling();
   startStream();            // live websocket ticks (SSE); ltp poll is the fallback
