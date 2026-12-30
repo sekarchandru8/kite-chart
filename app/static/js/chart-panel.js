@@ -149,7 +149,7 @@ class ChartPanel {
     this.vwapUpperSeries = c.addLineSeries(band);
     this.vwapLowerSeries = c.addLineSeries(band);
 
-    // Persist zoom/scroll and mark the chart frozen when the *user* moves it.
+    // Persist zoom/scroll when the *user* moves the chart (_noteView: frozen or live).
     // New live bars and resizes shift the range too, so only count a change
     // that follows real drag/wheel/touch input on the chart.
     const markUser = (e) => { if (e.type !== "pointermove" || e.buttons) this._userAt = Date.now(); };
@@ -158,11 +158,7 @@ class ChartPanel {
     const onRange = debounce(() => {
       if (this._applying || !this._initialised || Date.now() < this._suppressUntil) return;
       if (Date.now() - this._userAt > 1500) return;
-      const vr = this.chart.timeScale().getVisibleRange();
-      if (!vr) return;
-      this.state.visible_range = { from: vr.from, to: vr.to };
-      if (!this.state.frozen) { this.state.frozen = true; this.el.classList.add("frozen"); }
-      persist();
+      this._noteView();
     }, 350);
     c.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 
@@ -205,10 +201,9 @@ class ChartPanel {
     this._applying = true;
     ts.setVisibleLogicalRange({ from: mid - half, to: mid + half });
     this._applying = false;
-    this.state.frozen = true; this.el.classList.add("frozen");
-    const vr = ts.getVisibleRange();
-    if (vr) this.state.visible_range = { from: vr.from, to: vr.to };
-    persist();
+    // A live chart stays live (_keepLive re-centres it). A frozen one may show the
+    // newest candle now: look once the chart has applied the new range.
+    if (this.state.frozen) setTimeout(() => this._noteView(), 100);
     this._drawOverlay();
   }
 

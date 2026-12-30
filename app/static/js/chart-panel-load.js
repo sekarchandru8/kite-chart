@@ -84,6 +84,32 @@ ChartPanel._addMethods({
     ts.scrollToRealTime();
   },
 
+  // After the user zoomed or moved the chart: frozen only when they scrolled
+  // back so far that the newest candle is off screen. With it still in view the
+  // chart stays live (or is live again) and keeps following the price.
+  _noteView() {
+    if (this._dead) return;
+    const ts = this.chart.timeScale();
+    const lr = ts.getVisibleLogicalRange(), vr = ts.getVisibleRange();
+    if (!lr || !vr || !this.candles.length) return;
+    const newest = this.candles.length - 1;
+    const frozen = newest < lr.from || newest > lr.to;
+    this.state.frozen = frozen;
+    this.state.visible_range = frozen ? { from: vr.from, to: vr.to } : null;
+    this.el.classList.toggle("frozen", frozen);
+    persist();
+  },
+
+  // The price axis is manual, so a running price can leave the pane at the top
+  // or bottom and the chart looks stuck: re-fit it then (live charts only).
+  _keepPriceInView() {
+    if (this._applying || !this._initialised || this.state.frozen || !this.candles.length) return;
+    const h = this.wrap.clientHeight;
+    if (!h || Date.now() - this._userAt < 1500) return;
+    const y = this.candleSeries.priceToCoordinate(this.candles[this.candles.length - 1].close);
+    if (y != null && (y < 0 || y > h - this.chart.timeScale().height())) this._fitPriceOnce();
+  },
+
   // While the chart is live (not frozen, user not touching it), pull the newest
   // candle back to the middle-right if a resize or new bar has moved it.
   _keepLive() {

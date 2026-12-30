@@ -70,6 +70,57 @@ test("a frozen chart whose saved view can't be shown goes to the live edge", () 
   assert.equal(panel._applying, false);
 });
 
+// A chart of 100 candles showing logical bars from..to, with the price at pixel y.
+function viewPanel(p, view) {
+  const chart = {
+    timeScale: () => ({
+      getVisibleLogicalRange: () => ({ from: view.from, to: view.to }),
+      setVisibleLogicalRange(r) { Object.assign(view, r); },
+      getVisibleRange: () => ({ from: 1, to: 2 }), height: () => 30,
+    }),
+  };
+  const panel = makePanel(p, {
+    chart, candles: Array.from({ length: 100 }, (_, i) => ({ time: i, close: 100 })),
+    wrap: { clientWidth: 500, clientHeight: 400 }, _initialised: true, _userAt: 0,
+    candleSeries: { priceToCoordinate: () => view.y },
+  });
+  panel._drawOverlay = () => {};
+  panel.fits = 0;
+  panel._fitPriceOnce = () => { panel.fits++; };
+  return panel;
+}
+
+test("zooming keeps a chart live; only scrolling the newest candle off screen freezes it", () => {
+  const p = page();
+  const view = { from: 40, to: 125 };
+  const panel = viewPanel(p, view);
+  panel._zoom(1.4);
+  assert.ok(!panel.state.frozen);
+  panel._noteView();                              // the same by mouse wheel
+  assert.equal(panel.state.frozen, false);
+  assert.equal(panel.state.visible_range, null);
+  Object.assign(view, { from: 10, to: 60 });      // scrolled back into history
+  panel._noteView();
+  assert.equal(panel.state.frozen, true);
+  assert.equal(panel.el.classList.contains("frozen"), true);
+  assert.equal(panel.state.visible_range.to, 2);
+  Object.assign(view, { from: 50, to: 110 });     // and forward again
+  panel._noteView();
+  assert.equal(panel.state.frozen, false);
+  assert.equal(panel.el.classList.contains("frozen"), false);
+});
+
+test("a live chart re-fits when the price leaves the pane; a frozen or in-use one doesn't", () => {
+  const p = page();
+  const view = { from: 40, to: 125, y: 200 };
+  const panel = viewPanel(p, view);
+  panel._keepPriceInView(); assert.equal(panel.fits, 0);
+  view.y = 390; panel._keepPriceInView(); assert.equal(panel.fits, 1);   // under the time axis
+  view.y = -5; panel._keepPriceInView(); assert.equal(panel.fits, 2);
+  panel._userAt = p.clock.nowMs; panel._keepPriceInView(); assert.equal(panel.fits, 2);
+  panel._userAt = 0; panel.state.frozen = true; panel._keepPriceInView(); assert.equal(panel.fits, 2);
+});
+
 test("the session messages say when and why the login ends", async () => {
   const p = page();
   const at = (h, m) => Date.UTC(2026, 11, 21, h, m) / 1000 - 5.5 * 3600;   // h:m IST as epoch seconds

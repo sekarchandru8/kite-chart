@@ -144,6 +144,7 @@ ChartPanel._addMethods({
     this._updateVwapLabels();
     this._updateLegend();
     this._renderVolStats();
+    this._keepPriceInView();
     this._updateTimer();   // live price moved -> reposition the countdown
   },
 
@@ -222,6 +223,7 @@ ChartPanel._addMethods({
     this._noteLtp(this.candles[this.candles.length - 1].close);
     this._resetDayVol();       // Kite's bars are authoritative: re-base tick volume
     this._applyIndicators();   // recompute lines (does not move the time scale)
+    this._keepPriceInView();
     this._drawOverlay();
     this._updateTimer();
   }

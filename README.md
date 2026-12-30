@@ -136,11 +136,11 @@ If the **Login** button doesn't work, open **API keys** and use **Log in on Zero
 | **OPEN** | Today's opening price (yellow dashed line). Before today's is set (about 09:08) and on holidays, the last session's. |
 | **+10% / -10% / +20% / -20%** | That far above or below the opening price (thin red lines, when in view), with the price on the right axis |
 | **Lower circuit / Upper circuit: no price move since …** | The price has been stuck at that limit for 15 minutes or more. A stock stuck at any other price says **No price move since …** |
-| **● frozen** | You moved or zoomed this chart, so it stopped following the live candle. Click **⟳** to return to live. |
+| **● frozen** | You scrolled this chart back until its newest candle went off screen, so it stopped following the live price. Click **⟳**, or scroll forward again, to return to live. Zooming with the newest candle in view keeps the chart live. |
 
-Click **▾** beside the volume at the top left to list every indicator's value. Here the chart has also been zoomed, so it says **● frozen**:
+Click **▾** beside the volume at the top left to list every indicator's value. Here the chart has also been scrolled back, so it says **● frozen**:
 
-![A zoomed chart: "frozen", with the list of indicator values open](docs/images/chart-frozen.png)
+![A scrolled-back chart: "frozen", with the list of indicator values open](docs/images/chart-frozen.png)
 
 The buttons along the top of each chart:
 
