@@ -136,7 +136,7 @@ If the **Login** button doesn't work, open **API keys** and use **Log in on Zero
 | **OPEN** | Today's opening price (yellow dashed line). Before today's is set (about 09:08) and on holidays, the last session's. |
 | **+10% / -10% / +20% / -20%** | That far above or below the opening price (thin red lines, when in view), with the price on the right axis |
 | **Lower circuit / Upper circuit: no price move since …** | The price has been stuck at that limit for 15 minutes or more. A stock stuck at any other price says **No price move since …** |
-| **● frozen** | You scrolled this chart back until its newest candle went off screen, so it stopped following the live price. Click **⟳**, or scroll forward again, to return to live. Zooming with the newest candle in view keeps the chart live. |
+| **● frozen** | You scrolled this chart back until its newest candle went off screen, so it stopped following the live price. Click **⟳**, or scroll forward again, to return to live. Zooming with the newest candle in view keeps the chart live, and a live chart re-fits its price axis by itself if the price runs off the top or bottom. |
 
 Click **▾** beside the volume at the top left to list every indicator's value. Here the chart has also been scrolled back, so it says **● frozen**:
 
@@ -270,11 +270,12 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 ## Your login details
 
 - The API secret, Zerodha password and access token are kept in the **system keyring** (KWallet or GNOME Keyring). Setup installs GNOME Keyring if there is none, then asks you to log out and in once.
-- If no keyring can be used, they stay in `data/config.json`, readable only by your user account.
+- The API key, User ID and your settings are in `data/config.json`, readable only by your user account.
+- If no keyring can be used, the secrets stay in `data/config.json`, readable only by your user account.
 - The copy for a new PC is encrypted with your passphrase, which isn't saved anywhere.
 - Every connection to Zerodha checks its certificate.
 - The company-size ranks come from NSE's public website. Nothing about you or your stocks is sent there.
-- Git ignores the `data` folder. **Never publish or share it.**
+- Git ignores the `data` folder, so it isn't sent to GitHub. **Never publish or share it**, or a copy of the whole folder, which includes it.
 
 ## Troubleshooting
 

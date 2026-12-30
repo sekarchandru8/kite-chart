@@ -206,7 +206,7 @@ Two tests can fail in the first minute after 06:00 IST, when Zerodha ends every 
 node --test app/tests/js/*.test.js
 ```
 
-31 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the qty badge, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
+31 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
 
 ### Against the real Zerodha
 
