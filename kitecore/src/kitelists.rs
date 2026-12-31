@@ -192,8 +192,8 @@ impl Market {
 
     /// Top gainers ("up", biggest % rise first) and top losers ("down",
     /// biggest % fall first) with LTP in [min_price, max_price] and day
-    /// volume >= min_volume. `limit` rows each.
-    #[pyo3(signature = (min_price=None, max_price=None, min_volume=0.0, limit=4))]
+    /// volume >= min_volume. `limit` rows each. Symbols in `skip` are left out.
+    #[pyo3(signature = (min_price=None, max_price=None, min_volume=0.0, limit=4, skip=HashSet::new()))]
     fn movers<'py>(
         &self,
         py: Python<'py>,
@@ -201,11 +201,12 @@ impl Market {
         max_price: Option<f64>,
         min_volume: f64,
         limit: usize,
+        skip: HashSet<String>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let kept: Vec<&Row> = self
             .rows
             .iter()
-            .filter(|r| in_range(r.ltp, min_price, max_price) && r.volume >= min_volume)
+            .filter(|r| in_range(r.ltp, min_price, max_price) && r.volume >= min_volume && !skip.contains(&r.symbol))
             .collect();
         up_down(py, &kept, limit)
     }
@@ -213,8 +214,9 @@ impl Market {
     /// Most active: the `top` highest-volume and the `top` highest-traded-value
     /// stocks of the whole universe (picked before the price filter, like an
     /// exchange's most-active lists); of those with LTP in range, the `limit`
-    /// biggest gainers ("up") and losers ("down").
-    #[pyo3(signature = (min_price=None, max_price=None, top=20, limit=4))]
+    /// biggest gainers ("up") and losers ("down"). Symbols in `skip` are left
+    /// out first, so the next most active stocks take their places.
+    #[pyo3(signature = (min_price=None, max_price=None, top=20, limit=4, skip=HashSet::new()))]
     fn most_active<'py>(
         &self,
         py: Python<'py>,
@@ -222,10 +224,11 @@ impl Market {
         max_price: Option<f64>,
         top: usize,
         limit: usize,
+        skip: HashSet<String>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let mut by_vol: Vec<&Row> = self.rows.iter().collect();
+        let mut by_vol: Vec<&Row> = self.rows.iter().filter(|r| !skip.contains(&r.symbol)).collect();
         by_vol.sort_by(desc_by(|r| r.volume));
-        let mut by_val: Vec<&Row> = self.rows.iter().collect();
+        let mut by_val: Vec<&Row> = by_vol.clone();
         by_val.sort_by(desc_by(|r| r.value));
         let mut seen = HashSet::new();
         let active: Vec<&Row> = by_vol
@@ -383,7 +386,7 @@ mod tests {
                 body(&[("A", q(90.0, 100.0, 500.0, 95.0))]), // duplicate: first wins
             ]);
             assert_eq!(m.session(), "2026-12-21");
-            let d = m.movers(py, None, None, 0.0, 4).unwrap();
+            let d = m.movers(py, None, None, 0.0, 4, HashSet::new()).unwrap();
             assert_eq!(syms(&d, "up"), ["A"]);
             assert!(syms(&d, "down").is_empty());
         });
@@ -400,10 +403,10 @@ mod tests {
                 ("L2", q(92.0, 100.0, 1e6, 100.0)),
                 ("FLAT", q(100.0, 100.0, 1e6, 100.0)),
             ])]);
-            let d = m.movers(py, None, None, 0.0, 2).unwrap();
+            let d = m.movers(py, None, None, 0.0, 2, HashSet::new()).unwrap();
             assert_eq!(syms(&d, "up"), ["G2", "G3"]);
             assert_eq!(syms(&d, "down"), ["L2", "L1"]);
-            let all = m.movers(py, None, None, 0.0, 10).unwrap();
+            let all = m.movers(py, None, None, 0.0, 10, HashSet::new()).unwrap();
             let listed: Vec<String> = [syms(&all, "up"), syms(&all, "down")].concat();
             assert!(!listed.contains(&"FLAT".to_string()), "unchanged stocks are neither gainers nor losers");
         });
@@ -418,7 +421,7 @@ mod tests {
                 ("THIN", q(1100.0, 1000.0, 100.0, 1000.0)), // +10% but low volume
                 ("OK", q(1010.0, 1000.0, 1e6, 1000.0)),   // +1%
             ])]);
-            let d = m.movers(py, Some(400.0), Some(3000.0), 200_000.0, 4).unwrap();
+            let d = m.movers(py, Some(400.0), Some(3000.0), 200_000.0, 4, HashSet::new()).unwrap();
             assert_eq!(syms(&d, "up"), ["OK"]);
         });
     }
@@ -431,7 +434,7 @@ mod tests {
                 ("A", q(105.0, 100.0, 1000.0, 100.0)),
                 ("C", q(105.0, 100.0, 5000.0, 100.0)),
             ])]);
-            let d = m.movers(py, None, None, 0.0, 4).unwrap();
+            let d = m.movers(py, None, None, 0.0, 4, HashSet::new()).unwrap();
             assert_eq!(syms(&d, "up"), ["C", "A", "B"]);
         });
     }
@@ -446,11 +449,26 @@ mod tests {
                 ("QUIET", q(150.0, 100.0, 1000.0, 120.0)),  // +50%, but not active
                 ("DOWN", q(950.0, 1000.0, 1.5e6, 1000.0)),  // 2nd by value
             ])]);
-            let d = m.most_active(py, Some(100.0), None, 2, 4).unwrap();
+            let d = m.most_active(py, Some(100.0), None, 2, 4, HashSet::new()).unwrap();
             // active pool = top-2 volume {VOL, BIGVOL_CHEAP} + top-2 value {VAL, DOWN};
             // BIGVOL_CHEAP then fails the price filter; QUIET is never in the pool.
             assert_eq!(syms(&d, "up"), ["VAL", "VOL"]);
             assert_eq!(syms(&d, "down"), ["DOWN"]);
+        });
+    }
+
+    #[test]
+    fn skipped_symbols_make_room_for_the_next_ones() {
+        with_py(|py| {
+            let m = market(py, &[body(&[
+                ("BIG", q(105.0, 100.0, 9e6, 100.0)),
+                ("MID", q(103.0, 100.0, 8e6, 100.0)),
+                ("SMALL", q(102.0, 100.0, 7e6, 100.0)),
+            ])]);
+            let skip = || HashSet::from(["BIG".to_string()]);
+            assert_eq!(syms(&m.movers(py, None, None, 0.0, 2, skip()).unwrap(), "up"), ["MID", "SMALL"]);
+            // top 1 by volume and value is BIG; skipped, it is MID
+            assert_eq!(syms(&m.most_active(py, None, None, 1, 4, skip()).unwrap(), "up"), ["MID"]);
         });
     }
 
@@ -474,7 +492,7 @@ mod tests {
         with_py(|py| {
             let m = market(py, &[]);
             assert_eq!(m.session(), "");
-            assert!(syms(&m.movers(py, None, None, 0.0, 4).unwrap(), "up").is_empty());
+            assert!(syms(&m.movers(py, None, None, 0.0, 4, HashSet::new()).unwrap(), "up").is_empty());
             let bad = Market::py_new(py, vec![PyBytes::new(py, br#"{"status":"error"}"#)]);
             assert!(bad.is_err(), "one failed quote call fails the whole sweep");
         });

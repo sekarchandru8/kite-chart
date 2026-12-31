@@ -282,6 +282,21 @@ class QuotePacingTests(KiteDataCase):
 # the market sweep behind pages 1/3/4/6 (kite_market.py)
 # =============================================================================
 class MarketTests(KiteDataCase):
+    def test_top_100_companies_left_out_when_unticked(self):
+        f = {"universe": "all", "min_price": 0, "max_price": 100000, "min_volume": 0}
+        mc = market_cap.MarketCapRanks()
+        mc._loaded, mc._next_check = True, float("inf")
+        with mock.patch.object(kite_market, "market_cap", mc), mock.patch.object(kite_market, "TOP_COMPANIES", 2):
+            hide = {**f, "show_top100": False}
+            self.assertEqual(self.svc.lists(hide)["top_gainers"], self.svc.lists(f)["top_gainers"])   # no ranks yet
+            mc._use("2026-12-21", ["SBIN", "INFY", "TCS"])
+            d = self.svc.lists(hide)
+            self.assertEqual([r["symbol"] for r in d["top_gainers"]], ["BAJAJ-AUTO", "TCS"])
+            self.assertEqual(d["top_losers"], [])
+            self.assertFalse({"SBIN", "INFY"} & {r["symbol"] for r in d["active_gainers"] + d["active_losers"]})
+            shown = self.svc.lists({**f, "show_top100": True})
+            self.assertIn("SBIN", [r["symbol"] for r in shown["top_gainers"]])
+
     def test_four_lists_from_one_sweep_with_company_names(self):
         f = {"universe": "all", "min_price": 0, "max_price": 100000, "min_volume": 0}
         d = self.svc.lists(f)

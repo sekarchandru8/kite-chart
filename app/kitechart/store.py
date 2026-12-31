@@ -96,6 +96,9 @@ DEFAULTS = {
         # Which stocks the Kite lists rank: "all" = every NSE equity in Kite's
         # instrument list, "fno" = only F&O stocks (Kite's NFO instruments).
         "universe": "all",
+        # Top 100 box: False leaves the 100 biggest companies (market_cap.py) out
+        # of the Kite lists, so the next stocks take their places.
+        "show_top100": True,
         # Leverage filter, applied to every tab: only stocks whose MIS leverage
         # is >= ("ge") or <= ("le") lev_value are shown while lev_filter is on.
         "lev_filter": False,

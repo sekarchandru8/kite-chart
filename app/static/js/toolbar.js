@@ -13,6 +13,8 @@ function bindFilters() {
   const secs = document.getElementById("refreshSecs");
   const auto = document.getElementById("autoApply");
   const uni = document.getElementById("universe");
+  const top100 = document.getElementById("showTop100");
+  top100.checked = CONFIG.nse.show_top100;
   uni.value = CONFIG.nse.universe === "fno" ? "fno" : "all";
   min.value = CONFIG.nse.min_price;
   max.value = CONFIG.nse.max_price;
@@ -27,14 +29,15 @@ function bindFilters() {
     CONFIG.nse.refresh_seconds = Math.max(5, parseInt(secs.value) || 30);
     CONFIG.nse.auto_apply = auto.checked;
     CONFIG.nse.universe = uni.value === "fno" ? "fno" : "all";
+    CONFIG.nse.show_top100 = top100.checked;
     try { await saveConfigNow(); }          // persist BEFORE refetching the lists
     catch (e) { return toast("Save failed: " + e.message); }
     startPolling();
     tick();
-    toast(`Applied: ${UNIVERSE_LABEL[CONFIG.nse.universe]}, ₹${CONFIG.nse.min_price}–${CONFIG.nse.max_price}, vol≥${CONFIG.nse.min_volume}`);
+    toast(`Applied: ${UNIVERSE_LABEL[CONFIG.nse.universe]}${top100.checked ? "" : " without the top 100"}, ₹${CONFIG.nse.min_price}–${CONFIG.nse.max_price}, vol≥${CONFIG.nse.min_volume}`);
   };
   document.getElementById("btnApply").addEventListener("click", apply);
-  [min, max, vol, secs, uni].forEach((el) =>
+  [min, max, vol, secs, uni, top100].forEach((el) =>
     el.addEventListener("change", () => { if (auto.checked) apply(); }));
   auto.addEventListener("change", apply);
 }

@@ -217,6 +217,7 @@ The top bar normally shows only Zerodha Brokerage, **⟳ Refresh page** (reloads
 | Setting | What it does |
 |---|---|
 | **Universe** | Ranks all NSE equities, or only F&O stocks |
+| **Top 100** | Ticked: the 100 biggest companies (rank 1–100 after the symbol) can appear in the lists. Unticked: they are left out, and the remaining stocks take their places. The Static and Watchlist tabs always show what you picked |
 | **Min ₹ / Max ₹** | Only lists stocks in this price range |
 | **Min Vol** | The lowest day volume for Top Gainers and Top Losers |
 | **Refresh** | How often the lists are updated, in seconds |

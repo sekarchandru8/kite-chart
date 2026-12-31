@@ -111,12 +111,20 @@ class MarketCapRanks:
         """{symbol: [rank, number of companies]}, None for one that isn't an EQ
         company (an ETF or SME stock, say). Answers at once from the list in use; a due
         check for a newer file runs in the background."""
+        ranks = self._current()
+        return {s: [ranks[s], len(ranks)] if s in ranks else None for s in symbols}
+
+    def biggest(self, n: int) -> set[str]:
+        """The n biggest companies' symbols (none before the first list is in)."""
+        return {s for s, rank in self._current().items() if rank <= n}
+
+    def _current(self) -> dict[str, int]:
+        """{symbol: rank} in use; starts the background check when it is due."""
         if not self._loaded:
             self._load()
         if time.monotonic() >= self._next_check and self._lock.acquire(blocking=False):
             threading.Thread(target=self._refresh_bg, name="market-cap", daemon=True).start()
-        ranks = self._ranks
-        return {s: [ranks[s], len(ranks)] if s in ranks else None for s in symbols}
+        return self._ranks
 
 
 market_cap = MarketCapRanks()

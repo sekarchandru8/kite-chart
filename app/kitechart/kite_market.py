@@ -10,6 +10,7 @@ from datetime import datetime
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from .store import IST
 from .kite_client import KiteError, ServiceState, warn_throttled
+from .market_cap import market_cap
 
 
 # =============================================================================
@@ -33,6 +34,7 @@ MARKET_CLOSED_TTL = 300.0  # outside market hours prices don't move: sweep every
 QUOTE_CHUNK = 500          # Kite's max instruments per quote call
 MOST_ACTIVE_TOP = 20       # like an exchange's 20-row most-active lists
 UNIVERSES = ("all", "fno")
+TOP_COMPANIES = 100        # how many the toolbar's "Top 100" box shows or leaves out
 
 
 def _market_live(now: datetime | None = None) -> bool:
@@ -125,14 +127,16 @@ class MarketMixin(ServiceState):
         """All four Kite lists from one sweep, `limit` candidates each:
         top_gainers / top_losers (LTP range + min volume) and active_gainers /
         active_losers (most active by volume and value, LTP range), plus the
-        sweep's session date and market breadth."""
+        sweep's session date and market breadth. With show_top100 off, the
+        TOP_COMPANIES biggest companies are left out of all four."""
         u = f.get("universe")
         universe = u if isinstance(u, str) and u in UNIVERSES else "all"
         self._client()               # logged out -> SessionExpired, even with a cached sweep
         mk = self.market(universe)
         lo, hi = f.get("min_price"), f.get("max_price")
-        mv = mk.movers(lo, hi, float(f.get("min_volume") or 0), limit)              # Rust
-        act = mk.most_active(lo, hi, MOST_ACTIVE_TOP, limit)                         # Rust
+        skip = set() if f.get("show_top100", True) else market_cap.biggest(TOP_COMPANIES)
+        mv = mk.movers(lo, hi, float(f.get("min_volume") or 0), limit, skip)        # Rust
+        act = mk.most_active(lo, hi, MOST_ACTIVE_TOP, limit, skip)                   # Rust
         return {
             "top_gainers": self._with_names(mv["up"]),
             "top_losers": self._with_names(mv["down"]),

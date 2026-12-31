@@ -20,9 +20,11 @@ class Market:
     @property
     def session(self) -> str: ...               # "YYYY-MM-DD" of the latest session
     def movers(self, min_price: float | None = None, max_price: float | None = None,
-               min_volume: float = 0.0, limit: int = 4) -> dict[str, list[dict[str, Any]]]: ...  # {"up", "down"}
+               min_volume: float = 0.0, limit: int = 4,
+               skip: set[str] = ...) -> dict[str, list[dict[str, Any]]]: ...  # {"up", "down"}
     def most_active(self, min_price: float | None = None, max_price: float | None = None,
-                    top: int = 20, limit: int = 4) -> dict[str, list[dict[str, Any]]]: ...       # {"up", "down"}
+                    top: int = 20, limit: int = 4,
+                    skip: set[str] = ...) -> dict[str, list[dict[str, Any]]]: ...       # {"up", "down"}
     def breadth(self) -> dict[str, int]: ...    # total / advances / declines / unchanged
 
 def fno_underlyings(body: bytes) -> list[str]: ...
