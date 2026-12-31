@@ -6,7 +6,8 @@
 # straight to opening the app. Setup runs again when the requirements or the
 # Rust sources change, or when the folder was copied to another PC or place.
 #
-#   1. system packages (apt): python3-venv, python3-gi, GTK3 + WebKit2GTK bindings
+#   1. system packages (apt): python3-venv, python3-gi, GTK3 + WebKit2GTK bindings,
+#      git (for the automatic updates)
 #   2. a private Python environment in ./.venv with flask, kiteconnect, requests,
 #      pywebview
 #   3. the Rust core (./kitecore), the `kitecore` Python module
@@ -104,7 +105,7 @@ STAMP="$VENV/.installed"
 LOG="$APP_DIR/data/kitechart.log"
 SETUP_LOG="$APP_DIR/data/setup.log"
 APT_PKGS=(python3 python3-venv python3-pip python3-gi python3-gi-cairo
-          gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0)
+          gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 git)
 RUST_MIN=1.85               # what pyo3 (kitecore/Cargo.toml) needs
 
 rust_hash() {
@@ -410,6 +411,10 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
     notify "Kite Chart is already running (port $PORT in use). Close the other Kite Chart window first."
     exit 0
 fi
+
+# Automatic updates from GitHub, for this PC and this folder (unless turned off
+# with update.sh --off). In the background: the app doesn't wait for it.
+bash "$APP_DIR/launcher/update.sh" --auto >/dev/null 2>&1 < /dev/null &
 
 # Avoid WebKitGTK blank-window issues on some GPUs / VMs.
 export WEBKIT_DISABLE_COMPOSITING_MODE=1

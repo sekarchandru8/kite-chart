@@ -241,22 +241,18 @@ This button opens a window with today's profit or loss after Zerodha's charges, 
 
 ## Updating
 
-To let Kite Chart update itself from GitHub, run this once on each PC, in a terminal:
+Kite Chart updates itself from GitHub. There is nothing to turn on: opening the app does it, also after you move the folder or copy it to another PC.
 
-```bash
-cd ~/kite-chart-linux
-./launcher/update.sh --on
-```
-
-It then checks GitHub every 5 minutes while you are logged in to the desktop. An update installs while Kite Chart is closed, and a notification says so. If the app is open, the update waits until you close it. If the update needs it, setup runs by itself the next time you open Kite Chart. Your settings and login stay as they are, and a file you changed yourself is never overwritten.
+It checks GitHub every 5 minutes while you are logged in to the desktop. An update installs while Kite Chart is closed, and a notification says so. If the app is open, the update waits until you close it. If the update needs it, setup runs by itself the next time you open Kite Chart. Your settings and login stay as they are, and a file you changed yourself is never overwritten.
 
 | Command | What it does |
 |---|---|
 | `./launcher/update.sh` | Check now |
 | `./launcher/update.sh --status` | Is it on, and what it did last |
-| `./launcher/update.sh --off` | Turn it off |
+| `./launcher/update.sh --off` | Turn it off; it stays off until you turn it on |
+| `./launcher/update.sh --on` | Turn it on again |
 
-After moving the folder, run `--on` again.
+Run these in a terminal, in the Kite Chart folder. With several copies on one PC, the one you opened last is kept up to date. A folder from GitHub's **Download ZIP** can't update itself: install with `git clone` as above, or copy a folder that was.
 
 ## Moving to another PC
 

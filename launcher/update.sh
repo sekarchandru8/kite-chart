@@ -3,10 +3,13 @@
 #
 #   update.sh            check GitHub now, and update this folder if there is news
 #   update.sh --on       check by itself every 5 minutes (a systemd user timer)
-#   update.sh --off      stop doing that
+#   update.sh --off      stop doing that, also when the app is opened again
+#   update.sh --auto     what the launcher runs each time the app opens: --on for
+#                        this folder, unless it is on already or was turned off
 #   update.sh --status   is it on, and what did it do last
 #
-# Run --on again after moving the folder.
+# So a moved folder, or a copy on another PC, updates itself once it is opened.
+# One folder per user: with several copies, the one opened last.
 #
 # Only moves forward to GitHub's main branch, file by file as Git knows them.
 # It never touches data/ (settings, login), never overwrites a file you changed,
@@ -25,9 +28,14 @@ UNIT=kite-chart-update
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 LOG="$APP_DIR/data/update.log"
 TOLD="$APP_DIR/data/.update-told"      # the last message shown, so it isn't repeated every 5 minutes
+OFF="$APP_DIR/data/.updates-off"       # exists: turned off with --off
 DESKTOP="Kite Chart.desktop"
 
 export GIT_TERMINAL_PROMPT=0           # never wait for a password in the background
+
+# A copy by USB stick (FAT / exFAT) changes which files are executable: that
+# must not count as "you changed this file" and stop every update.
+git() { command git -c core.fileMode=false "$@"; }
 
 log() { echo "$(date '+%F %T') $1" | tee -a "$LOG"; }
 tell() {            # tell KEY MESSAGE: log and show it, once per KEY
@@ -70,7 +78,24 @@ EOF
         systemctl --user restart "$UNIT.timer" && echo "Automatic updates are ON for $APP_DIR"
 }
 
+turn_on_auto() {
+    [ -e "$OFF" ] && return 0
+    # Only a Git copy can update itself (not a ZIP download).
+    [ -e "$APP_DIR/.git" ] && git remote get-url origin >/dev/null 2>&1 || return 0
+    command -v systemctl >/dev/null || return 0
+    grep -qsxF "ExecStart=/bin/bash \"$SELF\"" "$UNIT_DIR/$UNIT.service" &&
+        systemctl --user is-enabled --quiet "$UNIT.timer" &&
+        systemctl --user is-active --quiet "$UNIT.timer" && return 0
+    if turn_on >/dev/null; then
+        log "Automatic updates turned on for $APP_DIR"
+    else
+        log "Automatic updates could not be turned on"
+        return 1
+    fi
+}
+
 turn_off() {
+    touch "$OFF"
     systemctl --user disable --now "$UNIT.timer"
     rm -f "$UNIT_DIR/$UNIT.service" "$UNIT_DIR/$UNIT.timer"
     systemctl --user daemon-reload
@@ -127,17 +152,18 @@ update() {
     git diff --name-status "$old" "$new" >> "$LOG"
 }
 
+mkdir -p "$APP_DIR/data" && chmod 700 "$APP_DIR/data"
 case "${1:-}" in
-    --on)     turn_on; exit ;;
+    --on)     rm -f "$OFF"; turn_on; exit ;;
+    --auto)   turn_on_auto; exit ;;
     --off)    turn_off; exit ;;
     --status) systemctl --user list-timers --all "$UNIT.timer" --no-pager
               echo; tail -n 15 "$LOG" 2>/dev/null || echo "No updates yet."
               exit 0 ;;
     "")       ;;
-    *)        sed -n '4,7s/^# *//p' "$SELF"; exit 2 ;;
+    *)        sed -n '4,9s/^# *//p' "$SELF"; exit 2 ;;
 esac
 
-mkdir -p "$APP_DIR/data" && chmod 700 "$APP_DIR/data"
 exec 9> "$APP_DIR/data/.update.lock"
 flock -n 9 || { echo "Another update check is running."; exit 0; }
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 262144 ]; then

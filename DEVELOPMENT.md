@@ -120,7 +120,8 @@ launcher/
                         one is missing or empty (a copy cut short). Add new files
                         to it; a test fails until you do
   KiteChart.sh          installs libraries + builds Rust if needed, then runs the app
-  update.sh             updates this folder from GitHub (--on: every 5 minutes)
+  update.sh             updates this folder from GitHub (--on: every 5 minutes;
+                        the launcher turns it on with --auto)
   icon.png              launcher icon
 data/
   config.json           your settings and Kite API key / User ID (created on
@@ -186,13 +187,15 @@ cd kitecore && cargo test
 .venv/bin/python -m unittest discover -s app/tests -v
 ```
 
-146 tests (one of them runs the JavaScript tests below).
+152 tests (one of them runs the JavaScript tests below).
 
 **`test_kitedesktop.py`**: config.json loading / repair / owner-only saving, the request guard (other websites can't drive the app), login status and the session (8 h, or Zerodha's 06:00 IST logout if that comes first), API keys + password saving, the whole 2FA login against a fake Zerodha (password, code, token saved in the keyring; each failure explained), /callback refusing logins the app didn't start (one-time code: wrong, replayed, expired), certificate checks (a fake ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed through it), the data routes failing cleanly when logged out, the login secrets in the keyring (moving old ones in, never losing one when the keyring is missing, locked, refusing or silent), the local chart library matching its integrity hash, malformed requests answered with a clear error (never a crash) and unexpected ones logged with their traceback, failures being logged, a clean log (no Flask banner, no colour codes), and the Floorplan seeing every route, Python file and script file.
 
 **`test_kite_data.py`**: everything that fetches market data, against a fake Kite: instruments + search, quotes / LTP / circuits and their caches, MIS leverage (one basket call, then one by one if it fails), the 1-per-second quote pacing, the market sweep and the four lists, candles (paced, cached, refreshed with a one-bar overlap, monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the company-size ranks from NSE's file, the live-tick hub (several windows, a slow one never blocks the rest) and every data route.
 
 How much of the code the tests run: `.venv/bin/python tools/coverage_report.py` (89% of lines and branches; the rest is mostly the window itself and the Floorplan's drawing).
+
+**`test_update.py`**: the automatic updates, with a stand-in GitHub and systemd in a temporary folder: turned on when the app opens, again after moving the folder, staying off after --off, and updating a copy whose file permissions changed on a USB stick, but never over a changed file.
 
 **`test_ticks_vs_kiteconnect.py`**: the Rust tick parser gives exactly what kiteconnect's own parser gives, on 3,000 random frames (uses the kitecore installed in .venv, so rebuild it first after changing ticks.rs).
 
