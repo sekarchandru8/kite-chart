@@ -148,7 +148,10 @@ test("qty badge: (amount / price) x leverage, minus the threshold, clear of the 
   p._lastLtp = 812.35;
   p.updateQty();                               // floor(100000 / 812.35 * 4) = 492, minus 2
   assert.equal(p.qtyEl.textContent, "490");
-  assert.equal(p.tradeBox.style.right, "182px");
+  assert.equal(p.tradeBox.style.right, "190px");
+  p.chart.priceScale = () => ({ width: () => 75 });   // the axis got wider: the buttons move with it
+  p._placeTradeBox();
+  assert.equal(p.tradeBox.style.right, "205px");
   assert.match(p.qtyEl.title, /^Buy \/ short qty: .* = 492 − threshold 2 = 490 shares/);
   p.lev = null; p.updateQty();                 // Zerodha gave no MIS leverage
   assert.deepEqual([p.qtyEl.textContent, p.qtyEl.title], ["", ""]);
@@ -273,4 +276,14 @@ test("an SMA's price-axis title is re-set only when its 2-decimal text changes",
   p._updateSmaLabels();
   assert.equal(s.optionCalls, 2);
   assert.equal(s.title, `SMA10 ${sma10(p).toFixed(2)}`);
+});
+
+test("the newest candle leaves room for Qty, Buy and Sell, in narrow windows too", () => {
+  const page = freshPage();
+  const offset = (width) => page.ChartPanel.prototype._liveOffset.call(
+    { wrap: {}, chart: { timeScale: () => ({ width: () => width, options: () => ({ barSpacing: 1 }) }) } });
+  assert.equal(offset(1000), 300);   // wide: 30% of the chart
+  assert.equal(offset(600), 230);    // narrow: what the labels and buttons need
+  assert.equal(offset(400), 192);    // very narrow: still over half for candles
+  assert.equal(offset(0), null);
 });

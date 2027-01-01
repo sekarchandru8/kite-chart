@@ -73,7 +73,10 @@ ChartPanel._addMethods({
     const ts = this.chart.timeScale();
     const w = ts.width() || this.wrap.clientWidth;
     if (!w) return null;
-    return Math.max(2, Math.round((w / ts.options().barSpacing) * 0.30));
+    // 30% of the chart, or more in a narrow window, so that Qty, Buy and Sell
+    // don't cover the newest candles (but never half the chart).
+    const gap = Math.max(w * 0.30, Math.min(LIVE_GAP_PX, w * 0.48));
+    return Math.max(2, Math.round(gap / ts.options().barSpacing));
   },
 
   // Scroll to the live edge with the newest candle in the middle-right.

@@ -1,6 +1,8 @@
 /* ---------------- ChartPanel ---------------- */
-// Room the widest line label ("VWAP UB 12345.67") takes left of the price axis.
-const LINE_LABELS_PX = 122;
+// Room the widest line label ("VWAP UB 123456.78") takes left of the price axis.
+const LINE_LABELS_PX = 130;
+// Room right of the newest candle: those labels, then Qty / Buy / Sell and a gap.
+const LIVE_GAP_PX = LINE_LABELS_PX + 100;
 
 class ChartPanel {
   constructor(state, gridEl, { stock = false, unfiltered = stock } = {}) {
@@ -178,6 +180,8 @@ class ChartPanel {
     // Keep the live candle middle-right (next frame, after the chart settles).
     const keep = () => { if (!this._keepRaf) this._keepRaf = requestAnimationFrame(() => { this._keepRaf = 0; this._keepLive(); }); };
     c.timeScale().subscribeVisibleLogicalRangeChange(keep);
+    // The price axis gets wider or narrower with its prices: move the buttons too.
+    c.timeScale().subscribeSizeChange(() => this._placeTradeBox());
     this._ro = new ResizeObserver(() => {
       this._sizeOverlay(); redraw(); keep();
       // Loaded while its tab was hidden: place the view now that it has a size
@@ -296,15 +300,19 @@ class ChartPanel {
     const qty = Math.max(0, full - thr);
     this._order = { qty, price };      // what Buy / Sell send
     set("textContent", String(qty));   // style.css puts "Qty" above it
-    // Sit left of the price axis, whatever its width, and of the line labels
-    // beside it ("+20%", "VWAP UB ..."), which it would cover.
+    this._placeTradeBox();
+    set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
+      + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")
+      + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`);
+  }
+
+  // Qty, Buy and Sell sit left of the price axis, whatever its width, and of the
+  // line labels beside it ("+20%", "VWAP UB ..."), which they would cover.
+  _placeTradeBox() {
     try {
       const w = this.chart?.priceScale("right").width(), right = `${w + LINE_LABELS_PX}px`;
       if (w > 0 && this.tradeBox.style.right !== right) this.tradeBox.style.right = right;
     } catch { /* chart already removed (tab closed): nothing to line up with */ }
-    set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
-      + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")
-      + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`);
   }
 
   // Buy / Sell: Kite's own order window opens in the normal browser with this
