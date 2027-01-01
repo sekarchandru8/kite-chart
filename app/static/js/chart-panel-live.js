@@ -165,12 +165,12 @@ ChartPanel._addMethods({
       const since = this._kiteLast != null ? `&since=${this._kiteLast}` : "";
       j = await api(this._candlesUrl(`&recent=1${since}`));
       data = j.candles;
-      this.circuits = j.circuits;
       noteCandleOk();
     } catch (e) { noteCandleFail(e); return; }
     if (this._dead) return;
     // Stock or timeframe changed while waiting: this reply is for the old one.
     if (this.state.symbol !== sym || this.state.interval !== tf) return;
+    this.circuits = j.circuits;
     const fetchedAt = j.fetched_at || 0;
     this._updateOpenLines();
     if (!data.length) return;

@@ -8,18 +8,22 @@
 ChartPanel._addMethods({
   async reload(goLive) {
     if (this._dead || !this.state.symbol) return;
-    let data;
+    const sym = this.state.symbol, tf = this.state.interval;
+    // Stock or timeframe changed while waiting: the reply is for the old one,
+    // and its price would end up in Qty and in Buy / Sell.
+    const stale = () => this.state.symbol !== sym || this.state.interval !== tf;
+    let j;
     try {
-      const j = await api(this._candlesUrl());
-      data = j.candles;
-      this.circuits = j.circuits;
+      j = await api(this._candlesUrl());
       noteCandleOk();
     } catch (e) {
       const sessionGone = noteCandleFail(e);
-      if (!this._dead && !sessionGone) toast(`${this.state.symbol}: ${e.message}`);
+      if (!this._dead && !sessionGone && !stale()) toast(`${sym}: ${e.message}`);
       return;
     }
-    if (this._dead) return;      // its stock tab was closed meanwhile
+    if (this._dead || stale()) return;      // _dead: its stock tab was closed meanwhile
+    const data = j.candles;
+    this.circuits = j.circuits;
     markFlow();   // candles received from Kite
     this._updateOpenLines();
 

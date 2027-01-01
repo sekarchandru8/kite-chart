@@ -287,3 +287,23 @@ test("the newest candle leaves room for Qty, Buy and Sell, in narrow windows too
   assert.equal(offset(400), 192);    // very narrow: still over half for candles
   assert.equal(offset(0), null);
 });
+
+test("a late reply for the stock before this one is ignored: its price must not reach Buy / Sell", async () => {
+  const page = freshPage({ trade_amount: 10000, trade_threshold: 0 });
+  const replies = {};
+  page.ctx.fetch = (url) => new Promise((done) => {
+    const sym = new URLSearchParams(String(url).split("?")[1]).get("symbol");
+    replies[sym] = (close) => done({ ok: true, status: 200, json: async () => ({
+      candles: [{ time: ist(2026, 7, 1, 10), open: close, high: close, low: close, close, volume: 1 }],
+      circuits: { open: close } }) });
+  });
+  const p = makePanel(page, { lev: 5, wrap: { clientWidth: 0 } });
+  for (const m of ["_updateOpenLines", "_setSeriesData", "_applyIndicators", "_drawOverlay", "_updateTimer", "_placeTradeBox"]) p[m] = () => {};
+  p.state.symbol = "TCS"; const old = p.reload(true);
+  p.state.symbol = "AFFLE"; const now = p.reload(true);
+  replies.AFFLE(1679); await now;
+  replies.TCS(2504.6); await old;              // arrives last
+  assert.equal(p.candles[0].close, 1679);
+  assert.equal(p.circuits.open, 1679);
+  assert.equal(p._order.price, 1679);
+});
