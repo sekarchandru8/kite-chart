@@ -68,7 +68,7 @@ function loadPage(search = "") {
     location: { search, origin: "http://127.0.0.1:5000" }, navigator: {},
     localStorage: { getItem: () => null, setItem() {} },
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    requestAnimationFrame: () => 0, addEventListener() {},
+    cancelAnimationFrame() {}, requestAnimationFrame: () => 0, addEventListener() {},
     fetch: () => Promise.reject(new Error("no network in tests")),
     ResizeObserver: class { observe() {} disconnect() {} },
     LightweightCharts: { LineStyle: {}, CrosshairMode: {}, PriceScaleMode: {} },

@@ -230,6 +230,8 @@ Click **⧉** on a tab to open it in its own window.
 
 ![The Tabs menu](docs/images/menu-tabs.png)
 
+On a PC with little memory, hide the tabs you don't use: a hidden tab loads no charts. Charts on tabs you haven't looked at for 2 minutes also give most of their memory back, and are drawn again when you open the tab.
+
 Before 09:15 and on holidays, the lists show the last trading session.
 
 ### Filters

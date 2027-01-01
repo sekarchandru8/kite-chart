@@ -257,6 +257,9 @@ function startTimers() {
   timerTick = setInterval(() => currentPanels().forEach((p) => p._updateTimer()), 1000);
   // Frozen-price check for every chart: a stuck price has no tick to trigger it.
   clearInterval(frozenTick);
-  frozenTick = setInterval(() => allPanels().forEach((p) => p._checkFrozen()), 10 * 1000);
+  frozenTick = setInterval(() => {
+    const onScreen = new Set(currentPanels());
+    for (const p of allPanels()) { p._checkFrozen(); p.sleepIfIdle(onScreen.has(p)); }
+  }, 10 * 1000);
 }
 

@@ -132,7 +132,7 @@ ChartPanel._addMethods({
   },
 
   _flushLive() {
-    if (this._liveFrom == null || this._dead) return;
+    if (this._liveFrom == null || this._dead || this._asleep) return;
     const from = this._liveFrom;
     this._liveFrom = null;
     let i = this.candles.length;
@@ -206,7 +206,7 @@ ChartPanel._addMethods({
       for (const c of before) if (c.time > last.time) this.candles.push(c);
     }
     this._candleMap = new Map(this.candles.map((c) => [c.time, c]));
-    if (pastChanged) {
+    if (pastChanged && !this._asleep) {
       const ts = this.chart.timeScale();
       const lr = ts.getVisibleLogicalRange();   // same bar count -> same view
       this._applying = true;

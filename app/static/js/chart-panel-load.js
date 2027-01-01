@@ -37,7 +37,7 @@ ChartPanel._addMethods({
     // A chart on a hidden tab has zero size, so scroll/price fitting would
     // land wrong; do it when the tab is shown instead (see the ResizeObserver).
     this._resetDayVol();
-    if (this.wrap.clientWidth) this._placeView(goLive);
+    if (!this._asleep && this.wrap.clientWidth) this._placeView(goLive);
     else this._placeOnShow = goLive;
     this._initialised = true;
     this._drawOverlay();
@@ -95,7 +95,7 @@ ChartPanel._addMethods({
   // back so far that the newest candle is off screen. With it still in view the
   // chart stays live (or is live again) and keeps following the price.
   _noteView() {
-    if (this._dead) return;
+    if (this._dead || this._asleep) return;
     const ts = this.chart.timeScale();
     const lr = ts.getVisibleLogicalRange(), vr = ts.getVisibleRange();
     if (!lr || !vr || !this.candles.length) return;
@@ -110,7 +110,7 @@ ChartPanel._addMethods({
   // The price axis is manual, so a running price can leave the pane at the top
   // or bottom and the chart looks stuck: re-fit it then (live charts only).
   _keepPriceInView() {
-    if (this._applying || !this._initialised || this.state.frozen || !this.candles.length) return;
+    if (this._asleep || this._applying || !this._initialised || this.state.frozen || !this.candles.length) return;
     const h = this.wrap.clientHeight;
     if (!h || Date.now() - this._userAt < 1500) return;
     const y = this.candleSeries.priceToCoordinate(this.candles[this.candles.length - 1].close);
@@ -120,7 +120,7 @@ ChartPanel._addMethods({
   // While the chart is live (not frozen, user not touching it), pull the newest
   // candle back to the middle-right if a resize or new bar has moved it.
   _keepLive() {
-    if (this._applying || !this._initialised || this.state.frozen || !this.candles.length) return;
+    if (this._asleep || this._applying || !this._initialised || this.state.frozen || !this.candles.length) return;
     if (Date.now() - this._userAt < 1500) return;
     const off = this._liveOffset();
     if (off == null) return;
@@ -169,12 +169,14 @@ ChartPanel._addMethods({
 
   _setSeriesData() {
     this._liveFrom = null;   // full redraw covers any queued live ticks
+    if (this._asleep) return;   // wake() draws them
     this.candleSeries.setData(this.candles.map(ChartPanel.ohlc));
     this.volSeries.setData(this.candles.map(ChartPanel.volPoint));
   },
 
   // Redraw one bar (oldest first: update() needs ascending time).
   _updateBar(c) {
+    if (this._asleep) return;
     this.candleSeries.update(ChartPanel.ohlc(c));
     this.volSeries.update(ChartPanel.volPoint(c));
   }

@@ -20,6 +20,7 @@ const OPEN_PCT_LINES = [20, 10, -10, -20];
 
 ChartPanel._addMethods({
   _applyIndicators() {
+    if (this._asleep) return;
     const ind = this.state.indicators;
     this._ind = { sma: [], vwap: null };   // value lookups for the legend
     // SMA (multiple periods). Reuse the line series while the period set is
@@ -69,6 +70,7 @@ ChartPanel._addMethods({
   // The session's opening price, and thin red lines at OPEN_PCT_LINES from it. The
   // price of each is on the price axis.
   _updateOpenLines() {
+    if (this._asleep) return;
     const set = (line, price, title, color, lineStyle, lineWidth) => {
       if (!price) {
         if (line) this.candleSeries.removePriceLine(line);

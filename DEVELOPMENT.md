@@ -37,6 +37,12 @@ bar then shows "session YYYY-MM-DD".
 The lists need a Kite login (they are built from your Kite session).
 ```
 
+## Memory: charts on background tabs sleep
+
+The chart library's objects are most of a chart's RAM (about 10 MB each), so only charts in use have them. A tab not opened yet has none, and a tab off screen for 2 minutes (`SLEEP_AFTER_MS`) gives them back: `ChartPanel.sleep()`. A sleeping chart keeps its candles and still takes live ticks and refreshes, so opening its tab draws it at once (`wake()`) without asking Kite. Its zoom is kept; a price axis dragged by hand is fitted again. A chart scrolled back (frozen) doesn't sleep. Anything that touches `this.chart` or a series must first check `_asleep`.
+
+With all six tabs on, on fake data in a 1600x1000 window, this took the window's WebKit process from about 305 MB to 190 MB.
+
 ## How Python and Rust split the work
 
 ```text
@@ -241,7 +247,7 @@ Two tests can fail in the first minute after 06:00 IST, when Zerodha ends every 
 node --test app/tests/js/*.test.js
 ```
 
-36 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, Buy / Sell, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). `extension.test.js` runs the browser extension's background.js against a stand-in for Kite's page: what it sends to the order window, a placed order joining the watchlist and a cancelled one not, requests from other sites ignored, and an old copy reloading itself. They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
+40 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), charts asleep on background tabs (live ticks kept, redrawn when woken), the qty badge, Buy / Sell, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). `extension.test.js` runs the browser extension's background.js against a stand-in for Kite's page: what it sends to the order window, a placed order joining the watchlist and a cancelled one not, requests from other sites ignored, and an old copy reloading itself. They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
 
 ### Against the real Zerodha
 

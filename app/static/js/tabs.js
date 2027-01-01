@@ -49,6 +49,7 @@ function switchPage(page) {
   document.getElementById("levFilter").classList.toggle("hidden", page === 5 || stock);
   document.getElementById("page2-controls").classList.toggle("hidden", page !== 2);
   if (page === 5) watchQuoteTick();
+  currentPanels().forEach((p) => p.wake());
   persist();
   // A grid that was hidden may have created its charts at zero size — nudge them.
   requestAnimationFrame(() => currentPanels().forEach((p) => { p._flushLive(); p._sizeOverlay(); p._drawOverlay(); p._updateTimer(); }));

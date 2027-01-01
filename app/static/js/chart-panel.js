@@ -3,6 +3,8 @@
 const LINE_LABELS_PX = 130;
 // Room right of the newest candle: those labels, then Qty / Buy / Sell and a gap.
 const LIVE_GAP_PX = LINE_LABELS_PX + 100;
+// A chart whose tab has been off screen this long gives its RAM back (sleep()).
+const SLEEP_AFTER_MS = 2 * 60 * 1000;
 
 class ChartPanel {
   constructor(state, gridEl, { stock = false, unfiltered = stock } = {}) {
@@ -23,8 +25,52 @@ class ChartPanel {
     this._placeOnShow = null;    // goLive flag for a load that happened while hidden
     this.openLine = null;        // amber dashed price-line: today's opening price
     this.openPctLines = [];      // thin red price-lines: OPEN_PCT_LINES from the open
+    this._asleep = true;         // no chart object yet: wake() makes it (see there)
     this._build();
+  }
+
+  /* ---- asleep / awake ----
+     The chart library's objects are most of a chart's RAM (about 10 MB each), so
+     a chart only has them while its tab is in use. Asleep it still has its
+     candles and takes live ticks and refreshes, so opening the tab just draws
+     what is already here: nothing is fetched. */
+  wake() {
+    this._seenAt = Date.now();
+    if (!this._asleep || this._dead) return;
+    this._asleep = false;
     this._createChart();
+    if (!this._initialised) return;       // nothing loaded yet: reload() draws it
+    this._setSeriesData();
+    this._applyIndicators();
+    this._updateOpenLines();
+    this._placeOnShow ??= false;          // the ResizeObserver places the view
+  }
+
+  sleep() {
+    if (this._asleep || this._dead) return;
+    this._asleep = true;
+    this._barSpacing = this.chart.timeScale().options().barSpacing;   // keep the zoom
+    clearTimeout(this._liveTimer);
+    this._liveTimer = this._liveFrom = null;
+    cancelAnimationFrame(this._keepRaf);
+    this._keepRaf = 0;
+    this._ro.disconnect();
+    this.chart.remove();
+    this.chart = this.candleSeries = this.volSeries = null;
+    this.vwapSeries = this.vwapUpperSeries = this.vwapLowerSeries = null;
+    this.smaSeries = [];
+    this._smaKey = undefined;
+    this.openLine = null;
+    this.openPctLines = [];
+    this._ind = this._ctx = this._memoVals = this._memoKey = null;
+    this.overlay.width = this.overlay.height = 0;
+  }
+
+  // Every 10 s: put charts to sleep whose tab hasn't been on screen for a while.
+  // One scrolled back (frozen) stays awake, so it is found exactly as it was left.
+  sleepIfIdle(onScreen) {
+    if (onScreen) this._seenAt = Date.now();
+    else if (!this.state.frozen && Date.now() - this._seenAt > SLEEP_AFTER_MS) this.sleep();
   }
 
   _build() {
@@ -115,6 +161,9 @@ class ChartPanel {
     this.tradeBox.addEventListener("dblclick", (e) => e.stopPropagation());   // not "copy symbol"
     this.symEl.addEventListener("dblclick", () => this.state.symbol && copyText(this.state.symbol));
     this.wrap.addEventListener("dblclick", () => this.state.symbol && copyText(this.state.symbol));
+    const markUser = (e) => { if (e.type !== "pointermove" || e.buttons) this._userAt = Date.now(); };
+    ["pointerdown", "pointermove", "wheel", "touchstart", "touchmove"].forEach((t) =>
+      this.wrap.addEventListener(t, markUser, { passive: true, capture: true }));
   }
 
   _createChart() {
@@ -142,6 +191,7 @@ class ChartPanel {
       autoSize: true,
     });
     this.chart = c;
+    if (this._barSpacing) c.timeScale().applyOptions({ barSpacing: this._barSpacing });
     this.candleSeries = c.addCandlestickSeries({
       upColor: "#26a69a", downColor: "#ef5350",
       borderUpColor: "#26a69a", borderDownColor: "#ef5350",
@@ -163,10 +213,7 @@ class ChartPanel {
 
     // Persist zoom/scroll when the *user* moves the chart (_noteView: frozen or live).
     // New live bars and resizes shift the range too, so only count a change
-    // that follows real drag/wheel/touch input on the chart.
-    const markUser = (e) => { if (e.type !== "pointermove" || e.buttons) this._userAt = Date.now(); };
-    ["pointerdown", "pointermove", "wheel", "touchstart", "touchmove"].forEach((t) =>
-      this.wrap.addEventListener(t, markUser, { passive: true, capture: true }));
+    // that follows real drag/wheel/touch input on the chart (_userAt, see _build).
     const onRange = debounce(() => {
       if (this._applying || !this._initialised || Date.now() < this._suppressUntil) return;
       if (Date.now() - this._userAt > 1500) return;
@@ -375,8 +422,7 @@ class ChartPanel {
     this.setLeverage();
     this._resetLtpClock();
     this._liveFrom = null;
-    this.candleSeries.setData([]);
-    this.volSeries.setData([]);
+    this._setSeriesData();
     this._applyIndicators();            // clears SMA/VWAP (recompute on empty data)
     this._drawOverlay();
     this._updateTimer();
@@ -387,8 +433,7 @@ class ChartPanel {
   destroy() {
     this._dead = true;
     clearTimeout(this._newTimer);
-    this._ro.disconnect();
-    this.chart.remove();
+    if (!this._asleep) { this._ro.disconnect(); this.chart.remove(); }
     this.el.remove();
   }
 

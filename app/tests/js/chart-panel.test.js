@@ -307,3 +307,60 @@ test("a late reply for the stock before this one is ignored: its price must not 
   assert.equal(p.circuits.open, 1679);
   assert.equal(p._order.price, 1679);
 });
+
+// A panel with a stand-in chart, for sleep() / wake().
+function sleeper(page) {
+  const t0 = ist(2026, 12, 22, 11, 0) + 19800;
+  const bar = (time, close) => ({ time, open: close, high: close, low: close, close, volume: 10 });
+  const made = [];
+  const p = makePanel(page, {
+    candles: [bar(t0 - 300, 100), bar(t0, 101)], _initialised: true, _asleep: false, _seenAt: 0,
+    smaSeries: [], openPctLines: [], overlay: { width: 5, height: 5 }, _placeOnShow: null,
+  });
+  p._createChart = function () {
+    const c = { removed: false, remove() { this.removed = true; }, timeScale: () => ({ options: () => ({ barSpacing: 9 }) }) };
+    made.push(c);
+    this.chart = c;
+    this._ro = { disconnect() {} };
+    for (const s of ["candleSeries", "volSeries", "vwapSeries", "vwapUpperSeries", "vwapLowerSeries"]) this[s] = fakeSeries(s);
+  };
+  p._createChart();
+  return { p, made };
+}
+
+test("a sleeping chart drops its chart object, keeps taking live ticks, and wakes up with them", () => {
+  const page = freshPage();
+  page.setNow(ist(2026, 12, 22, 11, 1));
+  const { p, made } = sleeper(page);
+  p.sleep();
+  assert.equal(made[0].removed, true);
+  assert.equal(p.chart, null);
+  assert.equal(p._barSpacing, 9);
+  p.applyLtp(105, null);
+  p._flushLive(); p._applyIndicators(); p._updateOpenLines(); p._keepLive(); p._keepPriceInView(); p._noteView();
+  assert.equal(p.candles.at(-1).close, 105);
+  p.wake();
+  assert.equal(made.length, 2);
+  assert.equal(p.candleSeries.data.at(-1).close, 105);
+  assert.equal(p._placeOnShow, false);
+  p.wake();
+  assert.equal(made.length, 2);            // already awake: nothing rebuilt
+});
+
+test("only a chart off screen for a while sleeps, and never one scrolled back", () => {
+  const page = freshPage();
+  const { p } = sleeper(page);
+  const now = page.run("Date.now()"), after = page.run("SLEEP_AFTER_MS");
+  p._seenAt = now - after - 1;
+  p.sleepIfIdle(true);                     // on screen
+  assert.equal(p._asleep, false);
+  p.sleepIfIdle(false);                    // just left
+  assert.equal(p._asleep, false);
+  p._seenAt = now - after - 1;
+  p.state.frozen = true;
+  p.sleepIfIdle(false);
+  assert.equal(p._asleep, false);
+  p.state.frozen = false;
+  p.sleepIfIdle(false);
+  assert.equal(p._asleep, true);
+});
