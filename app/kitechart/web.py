@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import html
+import json
 import logging
 import os
 import queue
 import re
+import secrets
 import time
+import webbrowser
 from datetime import datetime
 from typing import Any, TypedDict
 from urllib.parse import urlencode
@@ -20,7 +24,7 @@ from flask.json.provider import DefaultJSONProvider
 import kitecore  # Rust core (./kitecore): built and installed by KiteChart.sh
 from werkzeug.exceptions import HTTPException
 from . import transfer
-from .store import CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, SECRET_FIELDS, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
+from .store import APP_ROOT, CHART_KEYS, finite, INTERVAL_PLAN, IST, PAGES, SECRET_FIELDS, WEB_DIR, _clean_hidden, _clean_watchlist, _web_file, load, update
 from .kite import KiteError, SessionExpired, log, service, warn_throttled
 from .market_cap import market_cap
 from .ticker import ticker_hub
@@ -35,6 +39,11 @@ INDEX_HTML = _web_file("templates/index.html")
 # Day P&L report window. Standalone (doesn't load app.js) and fetches its data
 # fresh each time; closing the window discards it.
 BRK_HTML = _web_file("templates/brokerage.html")
+
+
+# What Buy / Sell open in the normal browser.
+ORDER_HTML = _web_file("templates/order.html")
+EXTENSION_DIR = os.path.join(APP_ROOT, "browser-extension")
 
 
 STYLE_CSS = _web_file("static/style.css")
@@ -371,6 +380,11 @@ def login_browser():
 
 @app.get("/callback")
 def callback():
+    # Zerodha also comes back here (without our login state) from its order page.
+    # That is not a login: its request_token is left unused.
+    if "state" not in request.args and _order_page_recent():
+        return _text("Back from Zerodha's order page. Check your order's status in Kite "
+                     "(Orders). You can close this tab.", 200)
     request_token = request.args.get("request_token", "")
     if not request_token:
         return _text("Missing request_token", 400)
@@ -387,6 +401,84 @@ def callback():
         "<body style='font-family:sans-serif;background:#0b0e11;color:#eee'>"
         "<script>location.replace('/')</script>Logged in, returning…</body></html>"
     )
+
+
+# ---- Buy / Sell buttons ---------------------------------------------------
+# /order/<token> opens in the user's normal browser. There the extension in
+# browser-extension/ opens Kite's own order window, filled in, in the Kite tab
+# that is already logged in. Without it, the page explains how to add it and
+# offers Kite's basket page (kite.trade/docs/connect/v3/basket) instead. Either
+# way the user places the order: this app never does.
+ORDER_PAGE_SECONDS = 60            # how long an order waits for the browser to open it
+ORDER_RETURN_SECONDS = 30 * 60     # how long Zerodha may take to send the browser back
+_ORDER_SYMBOL_RE = re.compile(r"[A-Z0-9&_-]{1,40}")
+_orders: dict[str, tuple[float, str]] = {}     # one-time token -> (made at, order JSON)
+_order_page_at = 0.0                           # when an order page was last opened
+
+
+def _order_page_recent() -> bool:
+    return time.time() - _order_page_at < ORDER_RETURN_SECONDS
+
+
+def _order_json(body: dict) -> str | None:
+    """The basket (one intraday limit order) for Zerodha's page; None = bad input."""
+    symbol, side = _str(body, "symbol").removeprefix("NSE:"), _str(body, "side")
+    qty, price = body.get("qty"), body.get("price")
+    if not _ORDER_SYMBOL_RE.fullmatch(symbol) or side not in ("BUY", "SELL"):
+        return None
+    if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
+        return None
+    if not isinstance(price, (int, float)) or isinstance(price, bool) or not 0 < price < float("inf"):
+        return None
+    return app.json.dumps([{
+        "variety": "regular", "exchange": "NSE", "tradingsymbol": symbol,
+        "transaction_type": side, "product": "MIS", "order_type": "LIMIT",
+        "quantity": qty, "price": round(price, 2), "validity": "DAY", "readonly": False}])
+
+
+@app.post("/api/order")
+def api_order():
+    """Open the order, filled in, in the PC's normal browser (where
+    the user's Kite login is kept; the app's own windows forget theirs)."""
+    order = _order_json(_body())
+    if order is None:
+        return jsonify({"error": "bad order"}), 400
+    if not load()["kite"]["api_key"]:
+        return jsonify({"error": "Save your API key first."}), 400
+    now = time.time()
+    for old in [t for t, (at, _) in list(_orders.items()) if now - at > ORDER_PAGE_SECONDS]:
+        _orders.pop(old, None)
+    token = secrets.token_urlsafe(24)
+    _orders[token] = (now, order)
+    if not webbrowser.open(f"{request.host_url}order/{token}"):
+        _orders.pop(token, None)
+        return jsonify({"error": "Could not open your web browser"}), 500
+    return jsonify({"ok": True})
+
+
+@app.get("/order/<token>")
+def order_page(token: str):
+    """The page the browser extension takes the order from. The one-time token means
+    other websites can't open this, and a reload can't repeat an order."""
+    global _order_page_at
+    at, order = _orders.pop(token, (0.0, ""))
+    if time.time() - at > ORDER_PAGE_SECONDS:
+        return _no_store(_text("This order link was already used or is too old. "
+                               "Click Buy or Sell in Kite Chart again.", 410))
+    _order_page_at = time.time()
+    o = json.loads(order)[0]
+    try:                                   # the version on disk: an older running copy updates itself
+        with open(os.path.join(EXTENSION_DIR, "manifest.json"), encoding="utf-8") as f:
+            version = str(json.load(f)["version"])
+    except (OSError, ValueError, KeyError):
+        version = ""
+    log.info("%s %s x %s: opened in the browser", o["transaction_type"], o["tradingsymbol"], o["quantity"])
+    fill = {"VERSION": html.escape(version), "ORDER": json.dumps(o).replace("<", "\\u003c"),
+            "TITLE": html.escape(f"{o['transaction_type']} {o['tradingsymbol']} × {o['quantity']}"),
+            "FOLDER": html.escape(EXTENSION_DIR),
+            "API_KEY": html.escape(load()["kite"]["api_key"]), "BASKET": html.escape(order)}
+    page = re.sub(r"__([A-Z_]+?)__", lambda m: fill[m.group(1)], ORDER_HTML)
+    return _no_store(app.response_class(page, mimetype="text/html"))
 
 
 # ---- config -------------------------------------------------------------

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opening Kite…</title>
+<style>
+  body { font: 15px/1.5 sans-serif; background: #0b0e11; color: #d1d4dc; max-width: 640px; margin: 60px auto; padding: 0 20px; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 4px; background: #2962ff; color: #fff; cursor: pointer; }
+  code { background: #1e2530; padding: 2px 6px; border-radius: 4px; user-select: all; }
+</style>
+</head>
+<body>
+<!-- Buy / Sell in Kite Chart open this page (web.py order_page). The browser
+     extension (browser-extension/) reads #order-data and opens Kite's order window. -->
+<script type="application/json" id="order-data" data-version="__VERSION__">__ORDER__</script>
+<h2>__TITLE__</h2>
+<p id="why">Opening Kite's order window…</p>
+<div id="other" hidden>
+  <div id="install" hidden>
+    <p><b>Already added it?</b> This browser is running an old copy. Open <code>edge://extensions</code>
+      (in Chrome: <code>chrome://extensions</code>), click <b>Reload ⟳</b> on "Kite Chart order window",
+      then click Buy or Sell in Kite Chart again.</p>
+    <p><b>Not added yet?</b> One-time setup in this browser:</p>
+    <ol>
+      <li>Open <code>edge://extensions</code> (in Chrome: <code>chrome://extensions</code>).</li>
+      <li>Turn on <b>Developer mode</b>.</li>
+      <li>Click <b>Load unpacked</b> and choose this folder:<br><code>__FOLDER__</code></li>
+      <li>Click Buy or Sell in Kite Chart again.</li>
+    </ol>
+  </div>
+  <form method="post" action="https://kite.zerodha.com/connect/basket">
+    <input type="hidden" name="api_key" value="__API_KEY__">
+    <input type="hidden" name="data" value="__BASKET__">
+    <button>Use Zerodha's basket page for this order instead</button>
+  </form>
+</div>
+<script>
+  setTimeout(() => {
+    if (document.documentElement.dataset.helper) return;
+    document.getElementById("why").textContent = "To open Kite's own order window, this browser needs the current Kite Chart extension.";
+    document.getElementById("install").hidden = document.getElementById("other").hidden = false;
+  }, 1000);
+</script>
+</body>
+</html>

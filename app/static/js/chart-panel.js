@@ -57,7 +57,13 @@ class ChartPanel {
         </div>
         <div class="vol-stats"></div>
         <div class="candle-timer"></div>
-        <div class="qty-badge"></div>
+        <div class="trade-box">
+          <div class="qty-badge"></div>
+          <div class="trade-btns">
+            <button class="trade-buy" title="Buy intraday (MIS): opens Kite's order window in your browser with this Qty filled in. Nothing is placed until you confirm there.">Buy</button>
+            <button class="trade-sell" title="Sell / short intraday (MIS): opens Kite's order window in your browser with this Qty filled in. Nothing is placed until you confirm there.">Sell</button>
+          </div>
+        </div>
         <canvas class="overlay"></canvas>
       </div>`;
     this.gridEl.appendChild(el);
@@ -67,6 +73,7 @@ class ChartPanel {
     this.symEl = el.querySelector(".sym");
     this.rankEl = document.createElement("span");
     this.rankEl.className = "rank";
+    this.tradeBox = el.querySelector(".trade-box");
     this.showSymbol();
     this.levEl = el.querySelector(".lev-badge");
     this.lockEl = el.querySelector(".lock-badge");
@@ -101,6 +108,9 @@ class ChartPanel {
     el.querySelector(".refresh").addEventListener("click", () => this.refresh());
     el.querySelector(".zin").addEventListener("click", () => this._zoom(0.7));
     el.querySelector(".zout").addEventListener("click", () => this._zoom(1.4));
+    el.querySelector(".trade-buy").addEventListener("click", () => this.openOrder("BUY"));
+    el.querySelector(".trade-sell").addEventListener("click", () => this.openOrder("SELL"));
+    this.tradeBox.addEventListener("dblclick", (e) => e.stopPropagation());   // not "copy symbol"
     this.symEl.addEventListener("dblclick", () => this.state.symbol && copyText(this.state.symbol));
     this.wrap.addEventListener("dblclick", () => this.state.symbol && copyText(this.state.symbol));
   }
@@ -240,6 +250,7 @@ class ChartPanel {
     this.symEl.textContent = this.state.symbol || "—";
     this.setRank(null);                 // the old stock's rank no longer applies
     this.symEl.append(this.rankEl);
+    this.tradeBox.classList.toggle("hidden", !this.state.symbol);
     if (name) {
       const small = document.createElement("small");
       small.textContent = small.title = name;
@@ -277,21 +288,42 @@ class ChartPanel {
     const q = this.qtyEl, set = (k, v) => { if (q[k] !== v) q[k] = v; };
     if (!(amt > 0 && price > 0 && lev > 0 && this.state.symbol)) {
       set("textContent", ""); set("title", "");
+      this._order = null;
       return;
     }
     const thr = Math.max(0, +CONFIG.nse.trade_threshold || 0);
     const full = Math.floor((amt / price) * lev + 1e-9);
     const qty = Math.max(0, full - thr);
+    this._order = { qty, price };      // what Buy / Sell send
     set("textContent", String(qty));   // style.css puts "Qty" above it
     // Sit left of the price axis, whatever its width, and of the line labels
     // beside it ("+20%", "VWAP UB ..."), which it would cover.
     try {
       const w = this.chart?.priceScale("right").width(), right = `${w + LINE_LABELS_PX}px`;
-      if (w > 0 && q.style.right !== right) q.style.right = right;
+      if (w > 0 && this.tradeBox.style.right !== right) this.tradeBox.style.right = right;
     } catch { /* chart already removed (tab closed): nothing to line up with */ }
     set("title", `Buy / short qty: (₹${INR0.format(amt)} ÷ ₹${fmtPrice(price)}) × ${lev.toFixed(2)}x`
       + ` = ${full}` + (thr ? ` − threshold ${thr}` : "")
       + ` = ${qty} shares (exposure ₹${fmtPrice(qty * price)})`);
+  }
+
+  // Buy / Sell: Kite's own order window opens in the normal browser with this
+  // stock, the Qty shown, intraday (MIS) and a limit at the latest price. The
+  // order is only placed if the user confirms it there.
+  async openOrder(side) {
+    if (!this._order) {
+      return toast(+CONFIG.nse.trade_amount > 0 ? "No Qty yet: waiting for this stock's price and leverage"
+                                                : "Type your Amount ₹ first, so the Qty can be worked out", 4000);
+    }
+    const { qty, price } = this._order, symbol = this.state.symbol;
+    if (qty < 1) return toast("Qty is 0: raise Amount ₹ or lower the Threshold", 4000);
+    if (this._ordering) return;         // a double-click opens one page, not two
+    this._ordering = true;
+    setTimeout(() => { this._ordering = false; }, 1500);
+    try {
+      await postJson("/api/order", { symbol, side, qty, price });
+      toast(`${side} ${symbol} × ${qty}: check and place it in Kite, in your browser`, 4000);
+    } catch (e) { toast("Order page not opened: " + e.message, 5000); }
   }
 
   // A stock is only shown once its leverage is known (and, with the filter on,

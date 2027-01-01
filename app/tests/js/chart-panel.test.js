@@ -148,7 +148,7 @@ test("qty badge: (amount / price) x leverage, minus the threshold, clear of the 
   p._lastLtp = 812.35;
   p.updateQty();                               // floor(100000 / 812.35 * 4) = 492, minus 2
   assert.equal(p.qtyEl.textContent, "490");
-  assert.equal(p.qtyEl.style.right, "182px");
+  assert.equal(p.tradeBox.style.right, "182px");
   assert.match(p.qtyEl.title, /^Buy \/ short qty: .* = 492 − threshold 2 = 490 shares/);
   p.lev = null; p.updateQty();                 // Zerodha gave no MIS leverage
   assert.deepEqual([p.qtyEl.textContent, p.qtyEl.title], ["", ""]);
@@ -176,6 +176,26 @@ test("qty badge after the close: stays on Kite's last price when a candle's clos
   assert.equal(qty(), "100");
   p._resetLtpClock();                          // another stock: the old price is forgotten
   assert.equal(qty(), "");
+});
+
+// ---- Buy / Sell ---------------------------------------------------------------
+test("Buy / Sell: sends the Qty and price on screen once, and nothing without a Qty", async () => {
+  const page = freshPage({ trade_amount: 100000, trade_threshold: 2 });
+  const p = makePanel(page, { lev: 4, unfiltered: true, levEl: {} });
+  const sent = [];
+  page.ctx.fetch = async (url, opts) => {
+    sent.push([url, JSON.parse(opts.body)]);
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  p.updateQty(); await p.openOrder("BUY");     // no price yet
+  assert.equal(sent.length, 0);
+  p._lastLtp = 812.35; p.updateQty();
+  await Promise.all([p.openOrder("SELL"), p.openOrder("SELL")]);   // double-click
+  assert.deepEqual(sent, [["/api/order", { symbol: "SBIN", side: "SELL", qty: 490, price: 812.35 }]]);
+  p._ordering = false;
+  page.run("CONFIG.nse.trade_threshold = 9999"); p.updateQty(); await p.openOrder("BUY");   // Qty 0
+  p.setLeverage(null); await p.openOrder("BUY");                   // no MIS leverage
+  assert.equal(sent.length, 1);
 });
 
 // ---- rank after the symbol ------------------------------------------------------

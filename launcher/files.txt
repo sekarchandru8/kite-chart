@@ -34,6 +34,10 @@ app/static/vendor/lightweight-charts-LICENSE.txt
 app/templates/brokerage.html
 app/templates/floorplan.html
 app/templates/index.html
+app/templates/order.html
+browser-extension/background.js
+browser-extension/manifest.json
+browser-extension/order-page.js
 kitecore/Cargo.lock
 kitecore/Cargo.toml
 kitecore/kitecore.pyi

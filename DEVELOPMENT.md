@@ -84,7 +84,7 @@ app/
     floorplan.py          the Floorplan tab
     desktop.py            the app window (pywebview)
   templates/            the HTML pages: index.html (main window),
-                        floorplan.html, brokerage.html
+                        floorplan.html, brokerage.html, order.html
   static/style.css      the page's stylesheet
   static/vendor/        the chart library (lightweight-charts 4.1.3, a local
                         copy, Apache-2.0: see its LICENSE file there), so the
@@ -110,6 +110,10 @@ app/
   tests/                Python tests, and js/ with the page's JavaScript tests
                         (see "Run the Python tests" / "Run the JavaScript tests")
   requirements.txt      Python libraries the app needs, exact versions (==)
+browser-extension/      Edge / Chrome extension: Buy / Sell open Kite's own order
+                        window (background.js sends Kite's internal order event).
+                        After a change, raise the version in manifest.json and
+                        background.js: running copies then reload themselves
 tools/                  checks for a change (lint, security audit, browser,
                         CPU profile, Rust benchmark): see tools/README.txt
 kitecore/               the Rust core, built into .venv as the `kitecore` module
@@ -187,9 +191,9 @@ cd kitecore && cargo test
 .venv/bin/python -m unittest discover -s app/tests -v
 ```
 
-152 tests (one of them runs the JavaScript tests below).
+154 tests (one of them runs the JavaScript tests below).
 
-**`test_kitedesktop.py`**: config.json loading / repair / owner-only saving, the request guard (other websites can't drive the app), login status and the session (8 h, or Zerodha's 06:00 IST logout if that comes first), API keys + password saving, the whole 2FA login against a fake Zerodha (password, code, token saved in the keyring; each failure explained), /callback refusing logins the app didn't start (one-time code: wrong, replayed, expired), certificate checks (a fake ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed through it), the data routes failing cleanly when logged out, the login secrets in the keyring (moving old ones in, never losing one when the keyring is missing, locked, refusing or silent), the local chart library matching its integrity hash, malformed requests answered with a clear error (never a crash) and unexpected ones logged with their traceback, failures being logged, a clean log (no Flask banner, no colour codes), and the Floorplan seeing every route, Python file and script file.
+**`test_kitedesktop.py`**: config.json loading / repair / owner-only saving, the request guard (other websites can't drive the app), login status and the session (8 h, or Zerodha's 06:00 IST logout if that comes first), API keys + password saving, the whole 2FA login against a fake Zerodha (password, code, token saved in the keyring; each failure explained), /callback refusing logins the app didn't start (one-time code: wrong, replayed, expired), the Buy / Sell order page (what is handed to the browser, one-time link, bad orders refused), certificate checks (a fake ws.kite.trade on this PC gets nothing; tls_probe.py), settings saving (login details can't be changed through it), the data routes failing cleanly when logged out, the login secrets in the keyring (moving old ones in, never losing one when the keyring is missing, locked, refusing or silent), the local chart library matching its integrity hash, malformed requests answered with a clear error (never a crash) and unexpected ones logged with their traceback, failures being logged, a clean log (no Flask banner, no colour codes), and the Floorplan seeing every route, Python file and script file.
 
 **`test_kite_data.py`**: everything that fetches market data, against a fake Kite: instruments + search, quotes / LTP / circuits and their caches, MIS leverage (one basket call, then one by one if it fails), the 1-per-second quote pacing, the market sweep and the four lists, candles (paced, cached, refreshed with a one-bar overlap, monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the company-size ranks from NSE's file, the live-tick hub (several windows, a slow one never blocks the rest) and every data route.
 
@@ -209,7 +213,7 @@ Two tests can fail in the first minute after 06:00 IST, when Zerodha ends every 
 node --test app/tests/js/*.test.js
 ```
 
-31 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
+36 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, Buy / Sell, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
 
 ### Against the real Zerodha
 

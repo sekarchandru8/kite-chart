@@ -386,11 +386,30 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
 }
 .lev-badge:empty { display: none; }
 /* Buy/short qty for the toolbar's Amount at this stock's price × leverage */
-.qty-badge {               /* inside the chart, top right, beside the line labels */
+.trade-box {               /* inside the chart, top right, beside the line labels */
   position: absolute;
   top: 6px;
-  right: 184px;              /* updateQty() sets this: price axis + line labels */
+  right: 184px;            /* updateQty() sets this: price axis + line labels */
   z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.trade-btns { display: flex; gap: 4px; }
+.trade-btns button {
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.trade-btns button:hover { filter: brightness(1.2); }
+.trade-btns .trade-buy { background: #1b7f75; }
+.trade-btns .trade-sell { background: #c62828; }
+.qty-badge {
   color: #4fc3f7;
   background: rgba(19, 23, 34, .85);
   border: 2px solid #4fc3f7;
@@ -458,7 +477,7 @@ body:not(.show-filters) .tucked { display: none !important; }   /* tucked: shown
 .panel.lev-out .sym,
 .panel.lev-out .lev-badge,
 .panel.lev-out .lock-badge,
-.panel.lev-out .qty-badge { visibility: hidden; }
+.panel.lev-out .trade-box { visibility: hidden; }
 .chart-wrap canvas.overlay {
   position: absolute;
   inset: 0;

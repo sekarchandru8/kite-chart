@@ -15,7 +15,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 > **A paid Kite Connect API subscription from Zerodha (₹500 per month) is required.** The app doesn't work without it.
 
 > [!NOTE]
-> Unofficial: this app is not made, endorsed or supported by Zerodha. "Zerodha" and "Kite" are Zerodha's names. The app places no orders and is not financial advice. Check prices, quantities and charges in Kite before you trade.
+> Unofficial: this app is not made, endorsed or supported by Zerodha. "Zerodha" and "Kite" are Zerodha's names. The app places no orders itself (Buy and Sell only open Kite's order window, where you place it) and is not financial advice. Check prices, quantities and charges in Kite before you trade.
 
 ## Features
 
@@ -131,6 +131,7 @@ If the **Login** button doesn't work, open **API keys** and use **Log in on Zero
 | **4.04x** | The stock's intraday (MIS) leverage |
 | **5m** | This chart's timeframe, from 1 minute to 1 month |
 | **Qty 94** | How many shares your amount buys or shorts intraday: amount × leverage ÷ price, minus the Threshold. It uses Kite's latest price, which after the market closes can differ slightly from the last candle. |
+| **Buy / Sell** | Opens Kite's own order window in your web browser, filled in. See [Buying and selling](#buying-and-selling). |
 | **⏱ closed** | The market is closed. While it is open, this counts down to the end of the current candle. |
 | **Vol 2.05M -2.89%** | Volume so far today, and the change from the previous close |
 | **OPEN** | Today's opening price (yellow dashed line). Before today's is set (about 09:08) and on holidays, the last session's. |
@@ -155,6 +156,23 @@ The buttons along the top of each chart:
 | **⊞** | Opens the stock in its own tab, with 1m, 5m, 15m and 1D charts |
 | **＋ / －** | Zooms in or out |
 | **⟳** | Refreshes the chart and returns to the live candle |
+
+#### Buying and selling
+
+Type your **Amount ₹** first, so the chart shows a **Qty**. Then click **Buy** or **Sell** under it. Kite's own order window opens in the Kite tab of your web browser, with the stock, the Qty, **Intraday (MIS)** and a limit at the latest price filled in. Change anything you like there. **Sell** without holding the stock is a short.
+
+**Nothing is bought or sold until you press Buy or Sell in Kite's window.** Close it and no order is placed.
+
+When you place the order, the stock is added to the watchlist on the left of Kite's website, in the list that is open there. If you cancel, it isn't.
+
+Set it up once, in Edge or Chrome:
+
+1. Open `edge://extensions` (in Chrome, `chrome://extensions`) and turn on **Developer mode**.
+2. Click **Load unpacked** and choose the `browser-extension` folder inside the Kite Chart folder.
+
+After an update of Kite Chart the extension updates itself: if the page says so, click Buy or Sell once more. To do it by hand, click **Reload ⟳** on it in `edge://extensions`.
+
+The extension can only act on kite.zerodha.com and on Kite Chart's own order link. It uses the way Kite's website works today, not an official Zerodha feature, so a change to that website can stop it. The link then offers Zerodha's basket page instead. If Kite asks you to log in, do that and click Buy or Sell again.
 
 #### What each indicator looks like
 

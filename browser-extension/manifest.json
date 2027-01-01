@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Kite Chart order window",
+  "version": "1.3",
+  "description": "Kite Chart's Buy / Sell buttons open Kite's own order window, filled in. Once you place the order, the stock joins Kite's watchlist. It never places an order.",
+  "minimum_chrome_version": "111",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://kite.zerodha.com/*", "http://127.0.0.1/order/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/order/*"], "js": ["order-page.js"], "run_at": "document_end" }
+  ]
+}

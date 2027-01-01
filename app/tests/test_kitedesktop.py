@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import logging
 import math
@@ -437,6 +438,47 @@ class AuthTests(AppTestCase):
         r = self.refused(request_token="<img src=x onerror=alert(1)>", state=state)
         self.assertEqual(r.mimetype, "text/plain")
         self.assertEqual(self.callback().mimetype, "text/plain")              # missing token
+
+    # ---- Buy / Sell: Zerodha's order page, filled in ---------------------------
+    ORDER = {"symbol": "M&M", "side": "SELL", "qty": 490, "price": 812.35}
+
+    def test_order_page_is_filled_in_and_opens_once(self):
+        self.logged_in()
+        self.addCleanup(setattr, web, "_order_page_at", 0.0)
+        with mock.patch.object(web.webbrowser, "open", return_value=True) as opened:
+            self.assertEqual(self.post("/api/order", self.ORDER).status_code, 200)
+        path = urlparse(opened.call_args[0][0]).path
+        r = self.client.get(path, headers=HOST)
+        page = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("no-store", r.headers["Cache-Control"])
+        self.assertIn('action="https://kite.zerodha.com/connect/basket"', page)
+        fields = dict(re.findall(r'name="(\w+)" value="([^"]*)"', page))
+        self.assertEqual(fields["api_key"], "key1")
+        self.assertEqual(json.loads(html.unescape(fields["data"])), [{
+            "variety": "regular", "exchange": "NSE", "tradingsymbol": "M&M", "transaction_type": "SELL",
+            "product": "MIS", "order_type": "LIMIT", "quantity": 490, "price": 812.35,
+            "validity": "DAY", "readonly": False}])
+        sent = re.search(r'id="order-data" data-version="[\d.]+">(.*?)</script>', page).group(1)               # for the extension
+        self.assertEqual(json.loads(sent)["quantity"], 490)
+        self.assertTrue(os.path.isfile(os.path.join(store.APP_ROOT, "browser-extension", "manifest.json")))
+        self.assertEqual(self.client.get(path, headers=HOST).status_code, 410)      # used up
+        # Zerodha sends the browser back: no login is made from it
+        r = self.callback(request_token="RT1", status="success")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("order page", r.get_data(as_text=True))
+        self.assertEqual(store.load()["kite"]["access_token"], "tok")
+
+    def test_bad_orders_are_refused(self):
+        self.logged_in()
+        with mock.patch.object(web.webbrowser, "open", return_value=False) as opened:
+            for bad in ({"side": "HOLD"}, {"symbol": "<b>"}, {"symbol": ""}, {"qty": 0}, {"qty": 1.5},
+                        {"qty": True}, {"qty": "5"}, {"price": 0}, {"price": float("nan")}, {"price": None}):
+                self.assertEqual(self.post("/api/order", {**self.ORDER, **bad}).status_code, 400, bad)
+            opened.assert_not_called()
+            self.assertEqual(self.post("/api/order", self.ORDER).status_code, 500)   # no web browser
+        self.assertEqual(web._orders, {})
+        self.assertEqual(self.client.get("/order/guess", headers=HOST).status_code, 410)
 
     def test_browser_login_needs_saved_keys(self):
         r = self.client.get("/login/browser", headers=HOST)
@@ -1044,7 +1086,7 @@ class DamagedCopyTests(AppTestCase):
 
     def test_the_list_names_every_app_file(self):
         found = ["Kite Chart.desktop"]
-        for top in ("app", "kitecore", "launcher"):
+        for top in ("app", "browser-extension", "kitecore", "launcher"):
             for folder, dirs, names in os.walk(os.path.join(store.APP_ROOT, top)):
                 dirs[:] = [d for d in dirs if d not in ("tests", "target", "build", "__pycache__")]
                 found += [os.path.relpath(os.path.join(folder, n), store.APP_ROOT) for n in names]

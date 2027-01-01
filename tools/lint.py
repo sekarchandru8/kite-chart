@@ -129,11 +129,15 @@ def page_scripts() -> list[str]:
     return sorted(glob.glob(os.path.join(APP, "static", "js", "*.js")))
 
 
+def extension_scripts() -> list[str]:
+    return sorted(glob.glob(os.path.join(ROOT, "browser-extension", "*.js")))
+
+
 def check_node():
     if not shutil.which("node"):
         return report("node --check", [], "node not installed")
     out = []
-    for f in page_scripts() + sorted(glob.glob(os.path.join(APP, "tests", "js", "*.js"))):
+    for f in page_scripts() + extension_scripts() + sorted(glob.glob(os.path.join(APP, "tests", "js", "*.js"))):
         r = subprocess.run(["node", "--check", f], capture_output=True, text=True)
         if r.returncode:
             out.append(f"{rel(f)}: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else 'error'}")
@@ -190,7 +194,7 @@ def check_unused():
             out.append(f"CSS .{n} / #{n}: no element uses it")
 
     # 3. element IDs in the HTML that no script or rule mentions (tab${n}-style IDs count)
-    scripts = "\n".join(js.values()) + inline
+    scripts = "\n".join([*js.values(), inline, *(open(f, encoding="utf-8").read() for f in extension_scripts())])
     for i in re.findall(r'id="([^"]+)"', html):
         stem = re.sub(r"\d+$", "", i)                       # "grid" + n, `tab${n}`
         built = stem != i and re.search(r"[\"'`]" + re.escape(stem) + r"(?:[\"']\s*\+|\$\{)", scripts)

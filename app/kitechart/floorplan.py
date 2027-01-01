@@ -264,7 +264,8 @@ def _fp_routes_all(F):
     return FP_OK, f"all {len(F.calls)} routes the page calls are served"
 
 
-_FP_ROUTE_USERS = {"/callback": "Zerodha redirects here after a website login (one-time state checked)",
+_FP_ROUTE_USERS = {"/order/<token>": "Buy / Sell open it in the browser; the extension there opens Kite's order window",
+                   "/callback": "Zerodha redirects here after a website login (one-time state checked)",
                    "/login/browser": "the API keys box's \"log in on Zerodha's website\" link",
                    "/x/floorplan": "loaded by the Floorplan tab",
                    "/x/brk": "the Zerodha Brokerage window",
