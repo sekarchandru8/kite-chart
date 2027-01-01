@@ -141,6 +141,34 @@ data/
 wheels/                 libraries + built Rust core, for moving to another PC
 ```
 
+## How Buy / Sell works
+
+```text
+chart's Buy / Sell     POST /api/order {symbol, side, qty, price}
+web.py                 checks it, opens /order/<one-time token> in the default
+                       browser (webbrowser.open)
+order.html             carries the order; order-page.js (extension) reads it
+background.js          finds the open Kite tab (or opens one) and runs
+                       openOrderWindow() inside Kite's page
+Kite's page            its own order window opens; the user edits and places it
+```
+
+Kite has no link that opens its order window filled in, so `openOrderWindow()` uses the site's internal events, found in its scripts in January 2027:
+
+| Event | Use |
+|---|---|
+| `orders.order.place` | opens the order window with the values given |
+| `orders.order.place.success` | Zerodha accepted the order |
+| `orders.order.window_closed` | placed or cancelled: stop listening |
+| `addToMarketwatch` | adds the stock to the list open on the left |
+
+They are not an official API. If Kite renames one, the window stops opening and the page says so; look for the new name in Kite's scripts.
+
+- **The app never places an order**, and the extension never presses Kite's button.
+- The token works once, for 60 seconds, so another website can't open an order through the app.
+- Edge and Chrome keep running the extension copy they loaded. The page sends the version on disk, and an older copy reloads itself. So raise the version in both `manifest.json` and `background.js` with every change (a test checks they match).
+- Without the extension, the page offers Kite's documented [basket page](https://kite.trade/docs/connect/v3/basket/). Zerodha returns from it to `/callback` without our login state; that is answered with a note, never used as a login.
+
 ## Setup and the Rust core
 
 `launcher/KiteChart.sh` runs setup when it is needed: on a new PC, in a new folder, or after a change to `app/requirements.txt` or the Rust sources. To run it by hand:
@@ -197,7 +225,7 @@ cd kitecore && cargo test
 
 **`test_kite_data.py`**: everything that fetches market data, against a fake Kite: instruments + search, quotes / LTP / circuits and their caches, MIS leverage (one basket call, then one by one if it fails), the 1-per-second quote pacing, the market sweep and the four lists, candles (paced, cached, refreshed with a one-bar overlap, monthly charts in two requests within Zerodha's 2000-day limit), the raw HTTP layer, the company-size ranks from NSE's file, the live-tick hub (several windows, a slow one never blocks the rest) and every data route.
 
-How much of the code the tests run: `.venv/bin/python tools/coverage_report.py` (89% of lines and branches; the rest is mostly the window itself and the Floorplan's drawing).
+How much of the code the tests run: `.venv/bin/python tools/coverage_report.py` (90% of lines and branches; the rest is mostly the window itself and the Floorplan's drawing).
 
 **`test_update.py`**: the automatic updates, with a stand-in GitHub and systemd in a temporary folder: turned on when the app opens, again after moving the folder, staying off after --off, and updating a copy whose file permissions changed on a USB stick, but never over a changed file.
 
@@ -213,7 +241,7 @@ Two tests can fail in the first minute after 06:00 IST, when Zerodha ends every 
 node --test app/tests/js/*.test.js
 ```
 
-36 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, Buy / Sell, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
+36 tests of the page's scripts, in Node with a stand-in browser (no window, no network, a clock the test sets): indicator maths (SMA, VWAP and its bands, volume profile, FVG, order blocks, day volume / change), number formats, the 09:15-15:30 IST session, ChartPanel's methods all on the class, live ticks (the forming candle, the next bar at the interval boundary, nothing outside the session), the frozen-price check, the view (zooming stays live, scrolling the newest candle off screen freezes, the price axis re-fits), the qty badge, Buy / Sell, the legend and the price-axis titles, the session messages (when and why the login ends), and failed requests (a logout that didn't go through, a settings save that failed, a saved view the chart can't show). `extension.test.js` runs the browser extension's background.js against a stand-in for Kite's page: what it sends to the order window, a placed order joining the watchlist and a cancelled one not, requests from other sites ignored, and an old copy reloading itself. They also run as part of the Python tests; skipped there if Node.js isn't installed (sudo apt install nodejs).
 
 ### Against the real Zerodha
 

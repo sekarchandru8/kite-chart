@@ -9,7 +9,8 @@ Run them from the project folder. Once, first:  ./tools/setup.sh
                            misspelt attribute), stubtest (kitecore/kitecore.pyi,
                            the Rust core's types, still matches the compiled
                            module), ESLint, node --check, and names / CSS rules /
-                           element IDs / saved settings that nothing uses
+                           element IDs / saved settings that nothing uses.
+                           node --check covers browser-extension/ too
   tools/coverage_report.py which lines of app/kitechart the tests run, file by
                            file. --lines lists the ones they miss, --html
                            writes a page to data/tools/coverage/

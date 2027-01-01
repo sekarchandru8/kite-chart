@@ -4,9 +4,9 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 
 ![Kite 2×2 Charts: the Top Gainers page with four live charts](docs/images/top-gainers.png)
 
-*The pictures show the real app after the market closed on 28 December 2026. The Amount, filters and watchlist are examples, and the trades in the Brokerage picture are made up. The stocks are simply what the lists held that day, not recommendations.*
+*The pictures show the real app after the market closed on 28 December 2026. The Amount, filters and watchlist are examples, and the trades in the Brokerage picture are made up. Most were taken before the Buy and Sell buttons were added. The stocks are simply what the lists held that day, not recommendations.*
 
-**Contents:** [What you need](#what-you-need) · [Install](#install) · [Connect it to Zerodha](#connect-it-to-zerodha) · [Using the app](#using-the-app) · [Updating](#updating) · [Moving to another PC](#moving-to-another-pc) · [Your login details](#your-login-details) · [Troubleshooting](#troubleshooting)
+**Contents:** [What you need](#what-you-need) · [Install](#install) · [Connect it to Zerodha](#connect-it-to-zerodha) · [Using the app](#using-the-app) · [Buying and selling](#buying-and-selling) · [Updating](#updating) · [Moving to another PC](#moving-to-another-pc) · [Your login details](#your-login-details) · [Troubleshooting](#troubleshooting)
 
 > [!IMPORTANT]
 > **This app only works on Debian Linux (Debian 13).** Windows, macOS and other Linux distributions are not supported.
@@ -25,6 +25,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 - **Indicators:** SMA, VWAP with bands, volume, volume profile, fair value gaps and order blocks
 - **Timeframes** from 1 minute to 1 month
 - **Quantity on every chart:** what your amount buys with the stock's MIS leverage
+- **Buy and Sell on every chart:** open Kite's own order window in your browser, filled in for you to check and place
 - **Company-size rank after every symbol**, by market cap among NSE's EQ stocks
 - **Watchlist**, your own symbols, and tabs that open in separate windows
 - **Zerodha Brokerage window:** today's P&L after all charges
@@ -34,6 +35,7 @@ A desktop app for Debian Linux that shows live 2×2 pages of stock charts from *
 
 - **Debian 13** with a desktop (no other operating system is supported), and an internet connection
 - A Zerodha account
+- For the Buy and Sell buttons only: Microsoft Edge or Google Chrome, as your default browser
 - The **Connect** plan of [Kite Connect](https://developers.kite.trade): ₹500 per month (price checked December 2026). The free Personal plan has no live prices or past candles.
 
 ## Install
@@ -159,6 +161,10 @@ The buttons along the top of each chart:
 
 #### Buying and selling
 
+![A chart with Buy and Sell under its Qty](docs/images/buy-sell.png)
+
+*An example with made-up prices.*
+
 Type your **Amount ₹** first, so the chart shows a **Qty**. Then click **Buy** or **Sell** under it. Kite's own order window opens in the Kite tab of your web browser, with the stock, the Qty, **Intraday (MIS)** and a limit at the latest price filled in. Change anything you like there. **Sell** without holding the stock is a short.
 
 **Nothing is bought or sold until you press Buy or Sell in Kite's window.** Close it and no order is placed.
@@ -173,6 +179,8 @@ Set it up once, in Edge or Chrome:
 After an update of Kite Chart the extension updates itself: if the page says so, click Buy or Sell once more. To do it by hand, click **Reload ⟳** on it in `edge://extensions`.
 
 The extension can only act on kite.zerodha.com and on Kite Chart's own order link. It uses the way Kite's website works today, not an official Zerodha feature, so a change to that website can stop it. The link then offers Zerodha's basket page instead. If Kite asks you to log in, do that and click Buy or Sell again.
+
+The order goes to whichever account is logged in to Kite in the browser. Its user ID is at the top right of Kite.
 
 #### What each indicator looks like
 
@@ -282,6 +290,8 @@ Run these in a terminal, in the Kite Chart folder. With several copies on one PC
 
 The copied `wheels` folder saves downloading and compiling the libraries again when both PCs have the same Python version.
 
+The Buy and Sell buttons need their browser extension on the new PC too: see [Buying and selling](#buying-and-selling).
+
 ## Your login details
 
 - The API secret, Zerodha password and access token are kept in the **system keyring** (KWallet or GNOME Keyring). Setup installs GNOME Keyring if there is none, then asks you to log out and in once.
@@ -289,6 +299,7 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 - If no keyring can be used, the secrets stay in `data/config.json`, readable only by your user account.
 - The copy for a new PC is encrypted with your passphrase, which isn't saved anywhere.
 - Every connection to Zerodha checks its certificate.
+- The browser extension never gets your login details. It is given only the order you clicked (stock, Buy or Sell, Qty, price).
 - The company-size ranks come from NSE's public website. Nothing about you or your stocks is sent there.
 - Git ignores the `data` folder, so it isn't sent to GitHub. **Never publish or share it**, or a copy of the whole folder, which includes it.
 
@@ -303,6 +314,10 @@ The copied `wheels` folder saves downloading and compiling the libraries again w
 | The status says **no keys** | Click **API keys** and save your details. See [Connect it to Zerodha](#connect-it-to-zerodha). |
 | The app code doesn't arrive, or Login fails | Check the User ID and password in **API keys**, or use **Log in on Zerodha's website** there. |
 | The lists are empty | Log in first, then check the values under **Filters ▾**. |
+| Buy or Sell says to type your Amount, or that there is no Qty yet | Type your **Amount ₹**. The stock also needs a price and MIS leverage, so log in first. |
+| Buy or Sell shows setup steps instead of Kite's order window | Add the extension, or click **Reload ⟳** on it in `edge://extensions`. See [Buying and selling](#buying-and-selling). It has to be in the browser (and browser profile) that opens links. |
+| "Kite's order window didn't open" | Zerodha may have changed its website. Use the basket page offered there, or order in Kite, until Kite Chart is updated. |
+| A placed order's stock isn't in Kite's watchlist | Look in the list that was open on the left when you placed it. Kite Chart's own **Watchlist** tab is a separate list. Refresh the Kite tab after reloading the extension. |
 | Something else | Look at the **Floorplan** tab and `data/kitechart.log`. |
 
 ## For developers
